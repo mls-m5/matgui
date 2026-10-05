@@ -12,8 +12,8 @@ namespace matgui {
     std::string_view code,
     std::filesystem::path sourcePath) {
 #ifdef __EMSCRIPTEN__
-    cerr << info << endl;
-    cerr << code << endl;
+    std::cerr << info << std::endl;
+    std::cerr << code << std::endl;
 
 #endif
 
@@ -74,7 +74,7 @@ ShaderObject::ShaderObject(GLenum shaderType,
                            std::filesystem::path path)
     : shader{glCreateShader(shaderType)} {
 #ifdef USING_GL2
-    auto source = translateShader(sourceIn, shaderType);
+    auto source = translateShader(std::string{sourceIn}, shaderType);
 #else
     auto &source = sourceIn;
 #endif

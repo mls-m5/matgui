@@ -26,6 +26,15 @@ target_link_libraries(
     glpp
     )
 
+# MatGui uses image loading independently of its SDL wrapper.
+if (EMSCRIPTEN)
+    target_compile_options(MatGui PUBLIC -sUSE_SDL_IMAGE=2)
+    target_link_options(MatGui PUBLIC -sUSE_SDL_IMAGE=2)
+else()
+    find_package(SDL2_image REQUIRED)
+    target_link_libraries(MatGui SDL2_image::SDL2_image)
+endif()
+
 if(CMAKE_CXX_COMPILER MATCHES "/em\\+\\+(-[a-zA-Z0-9.])?$")
   message(" * C++ compiler: Emscripten")
   set(CMAKE_CXX_COMPILER_ID "Emscripten")

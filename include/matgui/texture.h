@@ -91,7 +91,7 @@ public:
 
     // Check if this is the only instance pointing at the current texture
     bool unique() const {
-        return _texturePtr.unique();
+        return _texturePtr.use_count() == 1;
     }
 
     Texture &operator=(const Texture &) = default;

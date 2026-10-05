@@ -223,7 +223,13 @@ void Application::mainLoop() {
     _impl->running = true;
     _impl->lastTick = sdl::getTicks();
 #ifdef __EMSCRIPTEN__
-    emscripten_set_main_loop(innerLoop, 0, 1);
+    emscripten_set_main_loop_arg(
+        [](void *context) {
+            static_cast<Application *>(context)->innerLoop();
+        },
+        this,
+        0,
+        true);
 #else
     while (_impl->running) {
         innerLoop();
