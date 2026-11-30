@@ -36,6 +36,8 @@ target_link_libraries(
 if (EMSCRIPTEN)
     target_compile_options(MatGui PUBLIC -sUSE_SDL_IMAGE=2)
     target_link_options(MatGui PUBLIC -sUSE_SDL_IMAGE=2)
+    # The windows ask for an OpenGL ES 3 context, which is WebGL 2.
+    target_link_options(MatGui PUBLIC -sMAX_WEBGL_VERSION=2)
 else()
     find_package(SDL2_image REQUIRED)
     target_link_libraries(MatGui SDL2_image::SDL2_image)
