@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <ciso646> //For or, and, etc...
 #include <string>
 #include <vector>
