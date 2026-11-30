@@ -5,7 +5,13 @@ project(MatGui)
 
 enable_testing()
 
-add_library(MatGui SHARED matgui.cpp)
+if (EMSCRIPTEN)
+    # Newer Emscripten builds real shared libraries (side modules), which a
+    # normal program cannot link to.
+    add_library(MatGui STATIC matgui.cpp)
+else()
+    add_library(MatGui SHARED matgui.cpp)
+endif()
 
 add_subdirectory(lib/sdlpp)
 add_subdirectory(lib/glpp)
