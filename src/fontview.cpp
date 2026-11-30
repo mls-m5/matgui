@@ -108,6 +108,11 @@ public:
     }
 
     void render(FontView &view, double x, double y) {
+        // An empty text has nothing to draw (the texture still holds the
+        // text before it was emptied).
+        if (view._text.empty()) {
+            return;
+        }
         prepareRender(view);
 
         //        if (alignment) {
@@ -126,7 +131,7 @@ public:
 
     void render(FontView &view, const float *m) {
         prepareRender(view);
-        if (texture) {
+        if (texture && !view._text.empty()) {
             drawTextureRect(m, texture, DrawStyle::CenterOrigo);
         }
     }
