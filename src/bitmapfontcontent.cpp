@@ -477,7 +477,7 @@ l xxx
 )tag",
 },{
 
-'o',
+'O',
 R"tag(
   xxx
  x   x
@@ -524,7 +524,7 @@ l xxxx
 )tag",
 },{
 
-'o',
+'Q',
 R"tag(
   xxx
  x   x
@@ -865,6 +865,32 @@ R"tag(
   x
    x
 l  x
+)tag",
+},
+
+
+{
+'(',
+R"tag(
+  x
+ x
+ x
+ x
+ x
+l x
+)tag",
+},
+
+
+{
+')',
+R"tag(
+ x
+  x
+  x
+  x
+  x
+lx
 )tag",
 },
 
