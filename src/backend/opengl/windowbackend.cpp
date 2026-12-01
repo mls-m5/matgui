@@ -6,11 +6,16 @@
 
 #include "windowbackend.h"
 #include "../lib/sdlpp/include/sdlpp/opengl.hpp"
+#include "drawcontext.h"
 #include "matgui/application.h"
 #include "matgui/common-gl.h"
+#include "matgui/draw.h"
 #include <SDL2/SDL_video.h>
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace matgui {
 
@@ -31,7 +36,36 @@ void checkSDLError(int line = -1) {
 #endif
 }
 
+// The contexts of the windows that exist. All contexts share objects
+// (programs, buffers and textures) with the first one.
+std::vector<WindowBackendData *> liveContexts;
+
+void makeAnyContextCurrent() {
+    if (liveContexts.empty()) {
+        SDL_GL_MakeCurrent(nullptr, nullptr);
+    }
+    else {
+        auto data = liveContexts.front();
+        SDL_GL_MakeCurrent(data->window, data->context);
+    }
+}
+
 } // namespace
+
+WindowBackendData::~WindowBackendData() {
+    if (!context) {
+        return;
+    }
+    SDL_GL_MakeCurrent(window, context);
+    liveContexts.erase(
+        std::find(liveContexts.begin(), liveContexts.end(), this));
+    releaseDrawContext(liveContexts.empty());
+    SDL_GL_DeleteContext(context);
+    // Textures of views that are destroyed after the window are deleted in
+    // another window's context (or not at all when there is none: they were
+    // deleted with the last context)
+    makeAnyContextCurrent();
+}
 
 void createBackendWindow(sdl::Window &window,
                          WindowBackendData &data,
@@ -73,7 +107,25 @@ void createBackendWindow(sdl::Window &window,
 
     checkSDLError(__LINE__);
 
+#ifndef __EMSCRIPTEN__
+    // Share programs, buffers and textures with the other windows: each
+    // window has its own context, but there is one set of objects
+    if (!liveContexts.empty()) {
+        makeAnyContextCurrent();
+        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
+    }
+    else {
+        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+    }
+#endif
+
     data.context = SDL_GL_CreateContext(window);
+    if (!data.context) {
+        throw std::runtime_error{
+            std::string{"could not create OpenGL context: "} + SDL_GetError()};
+    }
+    data.window = window.get();
+    liveContexts.push_back(&data);
     checkSDLError(__LINE__);
 
     // Windows needs to make the context current
@@ -96,9 +148,11 @@ void createBackendWindow(sdl::Window &window,
 
 void makeBackendWindowCurrent(sdl::Window &window,
                               WindowBackendData &data,
-                              int,
-                              int) {
+                              int width,
+                              int height) {
     SDL_GL_MakeCurrent(window, data.context);
+    // Several windows share the draw functions' viewport
+    setDimensions(width, height);
 }
 
 void presentBackendWindow(sdl::Window &window, WindowBackendData &) {

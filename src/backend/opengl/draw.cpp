@@ -13,7 +13,9 @@
 #include <vector>
 
 #include "../../drawmatrix.h"
+#include "drawcontext.h"
 #include "matgui/shaderprogram.h"
+#include <list>
 
 #define debug_check_true(cond, text)                                           \
     if (not(cond))                                                             \
@@ -27,7 +29,38 @@ namespace matgui {
 namespace {
 
 GLfloat transformMatrix[16];
-GLuint vertexArray = 0;
+
+// The vertex arrays of one OpenGL context. The windows' contexts share
+// programs, buffers and textures, but not vertex array objects.
+struct ContextVertexArrays {
+    SDL_GLContext context = nullptr;
+    GLuint square = 0;
+    GLuint ellipse = 0;
+    GLuint texture[2] = {};
+};
+
+std::list<ContextVertexArrays> contextVertexArrays;
+ContextVertexArrays *lastVertexArrays = nullptr;
+
+// The vertex arrays of the current context, created when first used
+const ContextVertexArrays &vertexArrays() {
+    auto context = SDL_GL_GetCurrentContext();
+    if (lastVertexArrays && lastVertexArrays->context == context) {
+        return *lastVertexArrays;
+    }
+    for (auto &arrays : contextVertexArrays) {
+        if (arrays.context == context) {
+            lastVertexArrays = &arrays;
+            return arrays;
+        }
+    }
+    auto &arrays = contextVertexArrays.emplace_back();
+    arrays.context = context;
+    squareProgram.createVertexArrays(arrays.square, arrays.ellipse);
+    textureProgram.createVertexArrays(arrays.texture);
+    lastVertexArrays = &arrays;
+    return arrays;
+}
 
 struct ViewportData {
     int x = 0;
@@ -62,7 +95,7 @@ void modelTransform(
 
 void drawRect(
     double x, double y, double width, double hegiht, const class Paint *paint) {
-    glBindVertexArray(squareProgram.vertexArray);
+    glBindVertexArray(vertexArrays().square);
     squareProgram.program->use();
 
     modelTransform(squareProgram.pMvpMatrix, {x, y}, 0, width, hegiht);
@@ -82,7 +115,7 @@ void drawRect(
 }
 
 void drawRect(const float *location, const class Paint *paint) {
-    glBindVertexArray(squareProgram.vertexArray);
+    glBindVertexArray(vertexArrays().square);
     squareProgram.program->use();
 
     glUniformMatrix4fv(squareProgram.pMvpMatrix, 1, GL_FALSE, location);
@@ -109,7 +142,7 @@ void drawTriangle(vec v1, vec v2, vec v3, const Paint *paint) {
 }
 
 void drawTriangle(const float *location, const class Paint *paint) {
-    glBindVertexArray(squareProgram.vertexArray);
+    glBindVertexArray(vertexArrays().square);
     squareProgram.program->use();
 
     glUniformMatrix4fv(squareProgram.pMvpMatrix, 1, GL_FALSE, location);
@@ -132,7 +165,7 @@ void drawTextureRect(const float *locationMatrix,
                      int textureId,
                      DrawStyle_t style) {
     int arrayIndex = (style & DrawStyle::CenterOrigo) ? 1 : 0;
-    glBindVertexArray(textureProgram.vertexArrays[arrayIndex]);
+    glBindVertexArray(vertexArrays().texture[arrayIndex]);
 
     textureProgram.program->use();
     glActiveTexture(GL_TEXTURE0);
@@ -149,7 +182,7 @@ void drawTextureRect(const float *locationMatrix,
 void drawTextureRect(
     vec p, double a, double sx, double sy, int textureId, DrawStyle_t style) {
     int arrayIndex = (style & DrawStyle::CenterOrigo) ? 1 : 0;
-    glBindVertexArray(textureProgram.vertexArrays[arrayIndex]);
+    glBindVertexArray(vertexArrays().texture[arrayIndex]);
 
     textureProgram.program->use();
     glActiveTexture(GL_TEXTURE0);
@@ -164,7 +197,7 @@ void drawTextureRect(
 
 void drawEllipse(
     double x, double y, double width, double height, const class Paint *paint) {
-    glBindVertexArray(squareProgram.ellipseVertexArray);
+    glBindVertexArray(vertexArrays().ellipse);
 
     squareProgram.program->use();
 
@@ -185,7 +218,7 @@ void drawEllipse(
 }
 
 void drawEllipse(const float *location, const class Paint *paint) {
-    glBindVertexArray(squareProgram.ellipseVertexArray);
+    glBindVertexArray(vertexArrays().ellipse);
 
     squareProgram.program->use();
 
@@ -207,7 +240,7 @@ void drawEllipse(const float *location, const class Paint *paint) {
 
 template <class T>
 void drawLine(T *location, const Paint *paint) {
-    glBindVertexArray(squareProgram.vertexArray);
+    glBindVertexArray(vertexArrays().square);
     squareProgram.program->use();
 
     glUniformMatrix4fv(
@@ -255,10 +288,12 @@ void popViewport() {
 }
 
 bool initDrawModule(double width, double height) {
-    squareProgram.init();
-    textureProgram.init();
-
-    glGenVertexArrays(1, &vertexArray);
+    // The programs are created with the first window and shared by the
+    // others
+    if (!squareProgram.program) {
+        squareProgram.init();
+        textureProgram.init();
+    }
 
     setDimensions(width, height);
 
@@ -275,8 +310,29 @@ void setDepthEnabled(bool enabled) {
 }
 
 void QuitDrawModule() {
-    squareProgram.program.reset();
-    textureProgram.program.reset();
+    if (!squareProgram.program) {
+        return;
+    }
+    squareProgram.release();
+    textureProgram.release();
+}
+
+void releaseDrawContext(bool lastContext) {
+    auto context = SDL_GL_GetCurrentContext();
+    for (auto it = contextVertexArrays.begin(); it != contextVertexArrays.end();
+         ++it) {
+        if (it->context == context) {
+            glDeleteVertexArrays(1, &it->square);
+            glDeleteVertexArrays(1, &it->ellipse);
+            glDeleteVertexArrays(2, it->texture);
+            contextVertexArrays.erase(it);
+            break;
+        }
+    }
+    lastVertexArrays = nullptr;
+    if (lastContext) {
+        QuitDrawModule();
+    }
 }
 
 void clear(float r, float g, float b, float a, bool depth) {

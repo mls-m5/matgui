@@ -12,7 +12,14 @@
 namespace matgui {
 
 struct WindowBackendData {
+    WindowBackendData() = default;
+    WindowBackendData(const WindowBackendData &) = delete;
+    WindowBackendData &operator=(const WindowBackendData &) = delete;
+    // Deletes the context (and the draw module's objects in it)
+    ~WindowBackendData();
+
     SDL_GLContext context = nullptr;
+    SDL_Window *window = nullptr;
 };
 
 // Create the SDL window and its OpenGL context

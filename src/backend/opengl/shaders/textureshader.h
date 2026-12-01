@@ -48,6 +48,8 @@ void main() {
 
 } // namespace TextureShader
 
+// The program is shared by all windows; the vertex arrays are created for
+// each context (see plainshader.h)
 static struct {
     // GLint color;
     GLint vertices;
@@ -57,8 +59,6 @@ static struct {
     std::unique_ptr<ShaderProgram> program;
 
     enum { OrdinaryArray, CenderedArray, arrayEnd };
-    GLuint vertexArrays[arrayEnd];
-    GLuint vertexArrayCentered;
 
     const GLfloat colors[4] = {
         1.,
@@ -78,44 +78,53 @@ static struct {
         mvpMatrix = program->uniform("mvp_matrix");
         texture = program->uniform("texture1");
 
+        program->use();
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    // Create the vertex arrays of the current context (from the square
+    // program's vertex buffer)
+    void createVertexArrays(GLuint (&vertexArrays)[arrayEnd]) const {
         glGenVertexArrays(
             2, vertexArrays); // Generating both vertexArrays at thes ame time
-
-        auto &textureProgram = *this;
 
         for (int i = 0; i < 2; ++i) {
             glBindVertexArray(vertexArrays[i]);
 
-            textureProgram.program->use();
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
             glBindBuffer(GL_ARRAY_BUFFER, squareProgram.vertexBuffer);
             if (i) {
-                glVertexAttribPointer(textureProgram.vertices,
-                                      2,
-                                      GL_FLOAT,
-                                      GL_FALSE,
-                                      0,
-                                      (void *)sizeof(squareProgram.vertices));
+                glVertexAttribPointer(
+                    vertices,
+                    2,
+                    GL_FLOAT,
+                    GL_FALSE,
+                    0,
+                    reinterpret_cast<void *>(squareProgram.centeredOffset));
             }
             else {
-                glVertexAttribPointer(
-                    textureProgram.vertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
+                glVertexAttribPointer(vertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
             }
-            glEnableVertexAttribArray(textureProgram.vertices);
+            glEnableVertexAttribArray(vertices);
 
-            glVertexAttribPointer(textureProgram.texcoords,
+            glVertexAttribPointer(texcoords,
                                   2,
                                   GL_FLOAT,
                                   GL_FALSE,
                                   0,
                                   0); // Set the texture coordinates
-            glEnableVertexAttribArray(textureProgram.texcoords);
-
-            // glUniform4fv(textureProgram.color, 1, textureProgram.colors);
+            glEnableVertexAttribArray(texcoords);
         }
         glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+        // Blending is a context state
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    void release() {
+        program.reset();
     }
 } textureProgram;
 

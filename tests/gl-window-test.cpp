@@ -1,0 +1,107 @@
+// Tests of the OpenGL backend that draw in real windows and read the pixels
+// back. They need a display (for example Xvfb); without one the test is
+// skipped (exit code 77).
+
+#include "matgui/application.h"
+#include "matgui/common-gl.h"
+#include "matgui/draw.h"
+#include "matgui/paint.h"
+#include "matgui/texture.h"
+#include "matgui/window.h"
+#include "mls-unit-test/unittest.h"
+#include <SDL2/SDL.h>
+#include <memory>
+#include <vector>
+
+using namespace matgui;
+
+namespace {
+
+struct Rgba {
+    int r = 0, g = 0, b = 0, a = 0;
+};
+
+// A pixel of the current window's back buffer, y from the top, in pixels
+Rgba readPixel(int x, int y) {
+    int width = 0, height = 0;
+    SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &width, &height);
+    unsigned char data[4] = {};
+    glReadPixels(x, height - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    return {data[0], data[1], data[2], data[3]};
+}
+
+Paint fillPaint(float r, float g, float b) {
+    auto paint = Paint{};
+    paint.fill.color(r, g, b);
+    paint.line.style(DrawStyle::None);
+    return paint;
+}
+
+// Start drawing a window with a black background
+void begin(Window &window) {
+    window.clear();
+    matgui::clear(0, 0, 0, 1);
+}
+
+} // namespace
+
+TEST_SUIT_BEGIN(MatguiGlWindow)
+
+TEST_CASE("two windows draw with their own context") {
+    auto first = std::make_unique<Window>("first", 100, 80);
+    auto second = std::make_unique<Window>("second", 60, 40);
+
+    for (int i = 0; i < 2; ++i) { // Twice: the contexts switch back and forth
+        auto red = fillPaint(1, 0, 0);
+        begin(*first);
+        red.drawRect(0, 0, 100, 80);
+        auto p = readPixel(50, 40);
+        ASSERT_EQ(p.r, 255);
+        ASSERT_EQ(p.g, 0);
+        ASSERT_EQ(glGetError(), GL_NO_ERROR);
+
+        auto green = fillPaint(0, 1, 0);
+        begin(*second);
+        green.drawEllipse(0, 0, 60, 40);
+        p = readPixel(30, 20);
+        ASSERT_EQ(p.g, 255);
+        ASSERT_EQ(p.r, 0);
+        ASSERT_EQ(glGetError(), GL_NO_ERROR);
+    }
+
+    // The first window works after the second is gone
+    second.reset();
+    auto blue = fillPaint(0, 0, 1);
+    begin(*first);
+    blue.drawRect(0, 0, 100, 80);
+    ASSERT_EQ(readPixel(10, 10).b, 255);
+    ASSERT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_CASE("a texture can be drawn in every window") {
+    auto first = std::make_unique<Window>("first", 40, 40);
+    auto texture = Texture{};
+    // Created while the first window's context is current
+    texture.createBitmap({Texture::Pixel{0, 0, 255}}, 1, 1);
+    auto second = std::make_unique<Window>("second", 40, 40);
+
+    for (auto window : {first.get(), second.get()}) {
+        begin(*window);
+        drawTextureRect({0, 0}, 0, 40, 40, texture, DrawStyle::OrigoTopLeft);
+        auto p = readPixel(20, 20);
+        ASSERT_EQ(p.b, 255);
+        ASSERT_EQ(p.r, 0);
+        ASSERT_EQ(glGetError(), GL_NO_ERROR);
+    }
+}
+
+TEST_SUIT_END
+
+int main(int argc, char **argv) {
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        SDL_Log("no display, skipping: %s", SDL_GetError());
+        return 77;
+    }
+    auto app = Application{argc, argv};
+    return unittest::Tests::instance().run(argc, argv);
+}

@@ -45,6 +45,10 @@ void main() {
 
 } // namespace PlainShader
 
+// The program and the buffers are shared by all windows (their OpenGL
+// contexts share objects, see windowbackend.cpp). Vertex array objects are
+// not shared between contexts, so createVertexArrays() is called once for
+// each context.
 static struct {
     // pointers to shader variables
     GLint pColor;
@@ -52,8 +56,9 @@ static struct {
     GLint pMvpMatrix;
     std::unique_ptr<ShaderProgram> program;
 
-    // Square vertices
-    GLfloat vertices[8] = {
+    // Square vertices: the first four from the corner, the last four
+    // centered
+    GLfloat vertices[16] = {
         1.f,
         0.f,
         0.f,
@@ -62,8 +67,7 @@ static struct {
         1.f,
         1.f,
         1.f,
-    };
-    GLfloat centeredVertices[8] = {
+
         .5f,
         -.5f,
         -.5f,
@@ -73,18 +77,12 @@ static struct {
         .5f,
         .5f,
     };
-    GLfloat colors[4] = {
-        .8,
-        .8,
-        1.,
-        .5,
-    };
+    // Where the centered vertices start in the buffer (in bytes)
+    size_t centeredOffset = sizeof(GLfloat) * 8;
 
     std::vector<GLfloat> ellipseVertices;
 
-    GLuint vertexArray = 0;
-    GLuint vertexBuffer = 0; //, vertexBufferCentered = 0;
-    GLuint ellipseVertexArray = 0;
+    GLuint vertexBuffer = 0;
     GLuint ellipseBuffer = 0;
 
     void init() {
@@ -107,50 +105,45 @@ static struct {
         pColor = program->uniform("uColor");
         pMvpMatrix = program->uniform("mvp_matrix");
 
-        { // Initialize square program
+        glGenBuffers(1, &vertexBuffer);
+        glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+        glBufferData(
+            GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-            glGenVertexArrays(1, &vertexArray);
-            glBindVertexArray(vertexArray);
-            //		glGenBuffers(2, &vertexBuffer); //Note that i generate 2
-            // buffers
-            glGenBuffers(1, &vertexBuffer); // Note that i generate 2 buffers
-            glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
-            glBufferData( // One buffer for both's content
-                GL_ARRAY_BUFFER,
-                sizeof(vertices) * 2, // Change this if start using std::vector
-                vertices,
-                GL_STATIC_DRAW);
+        glGenBuffers(1, &ellipseBuffer);
+        glBindBuffer(GL_ARRAY_BUFFER, ellipseBuffer);
+        glBufferData(GL_ARRAY_BUFFER,
+                     sizeof(GLfloat) * ellipseVertices.size(),
+                     ellipseVertices.data(),
+                     GL_STATIC_DRAW);
 
-            glVertexAttribPointer(pPertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
-            glEnableVertexAttribArray(pPertices);
-        }
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
 
-        { // Initialize square program
+    // Create the vertex arrays of the current context
+    void createVertexArrays(GLuint &square, GLuint &ellipse) const {
+        glGenVertexArrays(1, &square);
+        glBindVertexArray(square);
+        glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+        glVertexAttribPointer(pPertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(pPertices);
 
-            auto &squareProgram = *this;
-
-            glGenVertexArrays(1, &ellipseVertexArray);
-            glBindVertexArray(ellipseVertexArray);
-
-            glGenBuffers(1, &ellipseBuffer);
-            glBindBuffer(GL_ARRAY_BUFFER, ellipseBuffer);
-
-            program->use();
-
-            glBindBuffer(GL_ARRAY_BUFFER, squareProgram.ellipseBuffer);
-            glBufferData(
-                GL_ARRAY_BUFFER,
-                sizeof(GLfloat) *
-                    squareProgram.ellipseVertices
-                        .size(), // Change this if start using std::vector
-                &squareProgram.ellipseVertices[0],
-                GL_STATIC_DRAW);
-            glEnableVertexAttribArray(squareProgram.pPertices);
-            glVertexAttribPointer(
-                squareProgram.pPertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
-        }
+        glGenVertexArrays(1, &ellipse);
+        glBindVertexArray(ellipse);
+        glBindBuffer(GL_ARRAY_BUFFER, ellipseBuffer);
+        glVertexAttribPointer(pPertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(pPertices);
 
         glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+
+    void release() {
+        program.reset();
+        glDeleteBuffers(1, &vertexBuffer);
+        glDeleteBuffers(1, &ellipseBuffer);
+        vertexBuffer = 0;
+        ellipseBuffer = 0;
     }
 } squareProgram;
 
