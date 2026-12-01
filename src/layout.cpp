@@ -115,7 +115,10 @@ void Layout::calculateWeights() {
     for (auto &it : children) {
         if (_orientation == LAYOUT_HORIZONTAL) {
             if (it->widthFlags() == VIEW_WEIGHTED) {
-                it->width(restWidth * it->weight() / totalXWeight);
+                // All weights 0 would divide by 0
+                it->width(totalXWeight > 0
+                              ? restWidth * it->weight() / totalXWeight
+                              : 0);
             }
         }
         else {
@@ -123,7 +126,9 @@ void Layout::calculateWeights() {
         }
         if (_orientation == LAYOUT_VERTICAL) {
             if (it->heightFlags() == VIEW_WEIGHTED) {
-                it->height(restHeight * it->weight() / totalYWeight);
+                it->height(totalYWeight > 0
+                               ? restHeight * it->weight() / totalYWeight
+                               : 0);
             }
         }
         else {
