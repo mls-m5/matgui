@@ -78,11 +78,11 @@ public:
     static void unbind();
 
     unsigned int texture() const {
-        return (unsigned long)_texturePtr.get();
+        return _texturePtr ? *_texturePtr : 0;
     }
 
     // Transfer ownership of raw reference to this object
-    // the reference is handled by the texture object
+    // the reference is handled by the texture object (0 clears the texture)
     void texture(unsigned int texture);
 
     operator unsigned int() const {
@@ -119,7 +119,8 @@ public:
     }
 
 private:
-    std::shared_ptr<void> _texturePtr;
+    // The texture id, deleted with the last copy of the Texture
+    std::shared_ptr<const unsigned> _texturePtr;
     std::string _name;
 };
 

@@ -15,6 +15,7 @@
 #include "matgui/application.h"
 #include "matgui/draw.h"
 #include "matgui/window.h"
+#include "texturelibrary.h"
 #include "windowdata.h"
 
 #ifdef __EMSCRIPTEN__
@@ -276,6 +277,8 @@ bool Application::handleEvents() {
 
 Application::~Application() {
 #ifndef __EMSCRIPTEN__
+    // The loaded textures are deleted while the windows still exist
+    clearTextureLibrary();
     QuitDrawModule();
 
     auto tmpWindowList =

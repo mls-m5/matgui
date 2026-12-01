@@ -9,6 +9,7 @@
 
 #include "matgui/debug.h"
 #include "renderbackend.h"
+#include "texturelibrary.h"
 #ifndef DISABLE_TEXTURES
 #include "SDL2/SDL_image.h"
 #endif // DISABLE_TEXTURES
@@ -95,6 +96,10 @@ static unsigned int createGrayscaleFromPixels(
 
 } // namespace
 
+void clearTextureLibrary() {
+    loadedTextures.clear();
+}
+
 Texture::Texture() {
 }
 
@@ -163,11 +168,16 @@ Texture::Texture(const std::string filename, bool addToLibrary) {
 
 void Texture::texture(unsigned int ptr) {
     clear();
-    _texturePtr = std::shared_ptr<void>((void *)(intptr_t)ptr, [](void *ptr) {
+    if (!ptr) {
+        return; // Nothing to delete (for example a failed load)
+    }
+    auto deleter = [](const unsigned *id) {
 #ifndef DISABLE_TEXTURES
-        deleteTexture(static_cast<unsigned>(reinterpret_cast<intptr_t>(ptr)));
+        deleteTexture(*id);
 #endif
-    });
+        delete id;
+    };
+    _texturePtr = std::shared_ptr<const unsigned>(new unsigned{ptr}, deleter);
 }
 
 void Texture::load(const std::string filename, bool addToLibrary) {

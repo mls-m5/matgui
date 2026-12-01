@@ -6,6 +6,7 @@
 
 #include "../../renderbackend.h"
 #include "matgui/common-gl.h"
+#include <SDL2/SDL_video.h>
 
 namespace matgui {
 
@@ -68,6 +69,11 @@ void updateRgbaTexture(unsigned texture,
 }
 
 void deleteTexture(unsigned texture) {
+    // Without a context (all windows are gone, or SDL has quit) the textures
+    // were deleted with the last context
+    if (!SDL_GL_GetCurrentContext()) {
+        return;
+    }
     glDeleteTextures(1, &texture);
 }
 

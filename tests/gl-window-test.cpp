@@ -95,6 +95,30 @@ TEST_CASE("a texture can be drawn in every window") {
     }
 }
 
+TEST_CASE("textures can outlive the windows") {
+    auto texture = Texture{};
+    texture.texture(0);
+    ASSERT_EQ(texture.texture(), 0u);
+
+    {
+        auto window = std::make_unique<Window>("first", 40, 40);
+        texture.createBitmap({Texture::Pixel{255, 0, 0}}, 1, 1);
+        ASSERT_TRUE(texture.texture() != 0);
+    }
+    // No window and no context: the texture went with the context, and
+    // releasing it does nothing
+    ASSERT_TRUE(SDL_GL_GetCurrentContext() == nullptr);
+    texture.clear();
+
+    // A new window gets new programs
+    auto window = std::make_unique<Window>("second", 40, 40);
+    texture.createBitmap({Texture::Pixel{255, 0, 0}}, 1, 1);
+    begin(*window);
+    drawTextureRect({0, 0}, 0, 40, 40, texture, DrawStyle::OrigoTopLeft);
+    ASSERT_EQ(readPixel(20, 20).r, 255);
+    ASSERT_EQ(glGetError(), GL_NO_ERROR);
+}
+
 TEST_CASE("--scale draws in the whole window") {
     Application::Scale(2);
     auto window = std::make_unique<Window>("scaled", 50, 40);
