@@ -72,7 +72,9 @@ struct BitmapFont {
         clear();
         w = width;
         h = height;
-        pixels.resize(width * height * 4);
+        // size_t: a long text could overflow int and make the buffer small
+        pixels.resize(static_cast<size_t>(width) * static_cast<size_t>(height) *
+                      4);
     }
 
     void setContent(const BitmapFontData &fdata) {
@@ -84,8 +86,8 @@ struct BitmapFont {
             create(width, height);
         }
 
-        int len = w * h;
-        for (int i = 0; i < len; ++i) {
+        auto len = static_cast<size_t>(w) * static_cast<size_t>(h);
+        for (size_t i = 0; i < len; ++i) {
             switch (data[i]) {
             case 'x':
                 colors()[i] = {255, 255, 255, 255};

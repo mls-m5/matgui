@@ -6,6 +6,7 @@
  */
 
 #include "matgui/matsig.h"
+#include <algorithm>
 #include <ciso646>
 #include <iostream>
 #include <thread>
@@ -31,23 +32,19 @@ void SignalBase::flushAll() {
     clearDeletedSignals();
     for (auto it = signals.begin(); it != signals.end();) {
         (*it)->flush();
-        // Check if signal has been deleted since last call
-        bool hasBeenDeleted = false;
-        if (not deletedSignals.empty()) {
-            for (auto jt = deletedSignals.begin(); jt != deletedSignals.end();
-                 ++jt) {
-                if (*jt == *it) {
-                    it = signals.erase(jt);
-                    jt = deletedSignals.erase(jt); // clear from removed list
-                    hasBeenDeleted = true;
-                }
-            }
-            clearDeletedSignals(); // clear deleted signals that is not the
-                                   // current signal
+        // The callbacks may have deleted signals, this one too. Step past the
+        // deleted ones before they are removed, so that the iterator is valid
+        auto next = std::next(it);
+        auto isDeleted = [](SignalBase *signal) {
+            return std::find(deletedSignals.begin(),
+                             deletedSignals.end(),
+                             signal) != deletedSignals.end();
+        };
+        while (next != signals.end() && isDeleted(*next)) {
+            ++next;
         }
-        if (not hasBeenDeleted) {
-            ++it; // iterate as usual
-        }
+        clearDeletedSignals();
+        it = next;
     }
     clearDeletedSignals();
 }
@@ -71,7 +68,9 @@ void assertMainThread() {
 // Todo: implement delete later method
 SignalBase::~SignalBase() noexcept(false) {
 #ifndef __ANDROID__
-    if (std::this_thread::get_id() != mainThreadId) {
+    // The main thread is not known before the first flush (or Application)
+    if (mainThreadId != std::thread::id{} &&
+        std::this_thread::get_id() != mainThreadId) {
         std::cerr << "Error! Signals (and views) must be created and removed "
                      "from the same thread"
                   << std::endl;
@@ -79,6 +78,7 @@ SignalBase::~SignalBase() noexcept(false) {
                                  "deleted from the same thread");
     }
 #endif
+    *_alive = false;
     deletedSignals.push_back(this);
 }
 

@@ -31,6 +31,9 @@ protected:
     typedef std::lock_guard<std::mutex> LockGuard;
     std::mutex _mutex;
     bool _onlySaveLast = false;
+    // Set to false when the signal is deleted, so that a flush can see if a
+    // callback deleted the signal (for example a button deleting itself)
+    std::shared_ptr<bool> _alive = std::make_shared<bool>(true);
 };
 
 // A class used for queuing up signal calls
@@ -75,27 +78,35 @@ struct StdFunctionConnection {
 
     // Checks if the connection is still valid
     operator bool() {
-        return function ? true : false;
+        return connected && function;
     }
 
-    // Make the function ponter invalid
+    // Make the connection invalid
+    // The function is kept until the connection is erased, since it may be
+    // the function that is running (when a callback disconnects itself)
     void clear() {
-        function = 0;
+        connected = false;
     }
 
     // Pointer to function to be called
     std::function<_functionType> function;
     // The pointer is never used, only used for comparison
     void *reference;
+    bool connected = true;
 };
 
 // The loop used to flush signals
 // Defined once to avoid maintenance in multiple places
 // The macro iterates over all connections and removes invalid ones
-#define matsig_flush_loop(callStatement)                                       \
+// If a callback deletes the signal, deletedStatement (a return) is run
+#define matsig_flush_loop(callStatement, deletedStatement)                     \
     for (auto it = this->begin(); it != this->end();) {                        \
         if (*it) {                                                             \
+            auto alive = _alive;                                               \
             callStatement;                                                     \
+            if (!*alive) {                                                     \
+                deletedStatement                                               \
+            }                                                                  \
             ++it;                                                              \
         }                                                                      \
         else {                                                                 \
@@ -118,6 +129,7 @@ public:
 
     // Put a call on the queue
     void emit(_argument arg) {
+        LockGuard guard(_mutex); // emit may be called from other threads
         if (!this->empty()) { // Dont bother to broadcast if no object listens
             if (_onlySaveLast) { // Use this with objects emitting very many
                                  // signals
@@ -143,12 +155,17 @@ public:
 
     // Call all connected functions
     void flush() override {
-        while (!_queue.empty()) {
+        while (true) {
             // removes element from que so that a new element can be added
             // directly in case it is a sigle element list
+            std::unique_lock<std::mutex> lock(_mutex);
+            if (_queue.empty()) {
+                return;
+            }
             auto arg = _queue.front();
             _queue.pop();
-            matsig_flush_loop(it->call(arg.data));
+            lock.unlock();
+            matsig_flush_loop(it->call(arg.data), return;);
         }
     }
 
@@ -159,7 +176,7 @@ public:
         std::is_void<T>::value>::type // This checks if the return value is void
     directCall(_argument arg = 0) {
         if (!this->empty()) {
-            matsig_flush_loop(it->call(arg));
+            matsig_flush_loop(it->call(arg), return;);
         }
     }
 
@@ -171,7 +188,7 @@ public:
     directCall(_argument arg = 0) {
         if (!this->empty()) {
             _returnValue ret = 0;
-            matsig_flush_loop(ret = it->callReturn(arg));
+            matsig_flush_loop(ret = it->callReturn(arg), return ret;);
             return ret;
         }
         return 0;
@@ -240,6 +257,7 @@ public:
     void clearQueue() {
         // A efficient way to clear lists according to the internet
         std::queue<ArgumentClass<_argument>> emptyQueue;
+        LockGuard guard(_mutex);
         std::swap(_queue, emptyQueue);
     }
 
@@ -270,6 +288,7 @@ public:
 
     // Put a call on the queue
     void emit() {
+        LockGuard guard(_mutex); // emit may be called from other threads
         if (!this->empty()) { // Dont bother to broadcast if no object listens
             if (_onlySaveLast) { // Use this with objects emitting very many
                                  // signals
@@ -294,11 +313,16 @@ public:
 
     // Call all connected functions
     void flush() override {
-        while (!_queue.empty()) {
+        while (true) {
             // removes element from que so that a new element can be added
             // directly in case it is a sigle element list
+            std::unique_lock<std::mutex> lock(_mutex);
+            if (_queue.empty()) {
+                return;
+            }
             _queue.pop();
-            matsig_flush_loop(it->call());
+            lock.unlock();
+            matsig_flush_loop(it->call(), return;);
         }
     }
 
@@ -310,7 +334,7 @@ public:
                                                           // void
     directCall() {
         if (!this->empty()) {
-            matsig_flush_loop(it->call());
+            matsig_flush_loop(it->call(), return;);
         }
     }
 
@@ -322,7 +346,7 @@ public:
     directCall() {
         if (!this->empty()) {
             _returnValue ret = 0;
-            matsig_flush_loop(ret = it->callReturn());
+            matsig_flush_loop(ret = it->callReturn(), return ret;);
             return ret;
         }
         return 0;
@@ -374,6 +398,7 @@ public:
     void clearQueue() {
         // A efficient way to clear lists according to the internet
         std::queue<_argument> emptyQueue;
+        LockGuard guard(_mutex);
         std::swap(_queue, emptyQueue);
     }
 

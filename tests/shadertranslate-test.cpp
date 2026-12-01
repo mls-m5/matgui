@@ -78,6 +78,23 @@ TEST_CASE("remove layout") {
     ASSERT_NE(res, code);
 }
 
+TEST_CASE("remove layout from out") {
+    // There is no "in" on the line
+    constexpr auto code = "layout(location = 0) out vec4 fragColor;";
+
+    const auto res = lastLine(translateShader(code, GL_FRAGMENT_SHADER));
+
+    ASSERT_EQ(res, "out vec4 fragColor;");
+}
+
+TEST_CASE("remove layout with in inside it") {
+    constexpr auto code = "layout(binding = 0) uniform sampler2D tex;";
+
+    const auto res = lastLine(translateShader(code, GL_FRAGMENT_SHADER));
+
+    ASSERT_EQ(res, "uniform sampler2D tex;");
+}
+
 TEST_CASE("texture2d --> texture") {
     constexpr auto code = "texture2D texture2D";
 

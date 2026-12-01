@@ -6,8 +6,29 @@
  */
 
 #include "matgui/layout.h"
+#include "matgui/window.h"
 
 namespace matgui {
+
+namespace {
+
+//! Take the focus from view, or from a view inside it, before it is removed,
+//! so that the window does not keep a pointer to a deleted view
+void unfocusTree(Layout *layout, View *view) {
+    auto window = layout->root();
+    if (!window) {
+        return;
+    }
+    for (View *focused = window->focused(); focused;
+         focused = focused->parent()) {
+        if (focused == view) {
+            window->focus(nullptr);
+            return;
+        }
+    }
+}
+
+} // namespace
 
 Layout::Layout() : _orientation(LAYOUT_VERTICAL), _padding(4) {
     style.clear();
@@ -166,7 +187,7 @@ std::unique_ptr<View> Layout::removeChild(View *view) {
 
     for (auto it = children.begin(); it != children.end(); ++it) {
         if (it->get() == view) {
-            view->unfocus();
+            unfocusTree(this, view);
             view->parent(nullptr);
             auto ret = std::move(*it);
             children.erase(it);
@@ -182,6 +203,7 @@ std::unique_ptr<View> Layout::removeChild(View *view) {
 
 void Layout::deleteAll() {
     for (auto &it : children) {
+        unfocusTree(this, it.get());
         if (it->parent() == this) {
             // Prevents loops from when children tries to remove themselves
             // later
@@ -215,9 +237,19 @@ void Layout::replaceChild(size_t index, View *view) {
     }
     for (auto &it : children) {
         if (i++ == index) {
+            unfocusTree(this, it.get());
+            if (it.get() == pointerFocusedChild) {
+                pointerFocusedChild = nullptr;
+            }
+            it->parent(nullptr);
             it.reset(view);
+            if (view) {
+                view->parent(this);
+            }
         }
     }
+    refresh();
+    refreshChildren();
 }
 
 bool Layout::onPointerDown(PointerId id,

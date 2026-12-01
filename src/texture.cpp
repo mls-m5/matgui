@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <stdexcept>
 
 namespace matgui {
 
@@ -67,11 +68,20 @@ static unsigned int createTextureFromFile(const std::string filename) {
 #endif
 }
 
+//! OpenGL reads width * height pixels from the vector
+static void checkSize(size_t size, int width, int height) {
+    if (width <= 0 || height <= 0 ||
+        size < static_cast<size_t>(width) * static_cast<size_t>(height)) {
+        throw std::invalid_argument{"too few pixels for the texture size"};
+    }
+}
+
 static unsigned int createTextureFromPixels(
     const std::vector<Texture::Pixel> &pixels, int width, int height) {
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
+    checkSize(pixels.size(), width, height);
     return createRgbaTexture(
         &pixels[0].r, width, height, TextureFilter::Linear, false);
 #endif
@@ -82,6 +92,7 @@ static unsigned int createGrayscaleFromPixels(
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
+    checkSize(intensities.size(), width, height);
     std::vector<Texture::Pixel> pixels;
     pixels.reserve(intensities.size());
     for (size_t i = 0; i < intensities.size(); ++i) {

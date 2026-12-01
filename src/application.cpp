@@ -5,6 +5,7 @@
  *      Author: Mattias Larsson Sköld
  */
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #ifndef __ANDROID__
@@ -143,15 +144,20 @@ Application::Application(int argc, char **argv)
             "Application already created in other part of program");
     }
 
-    // argc can be 0 (Application(0, nullptr)): then there are no arguments
-    auto args = (argc > 1) ? std::vector<std::string>{argv + 1, argv + argc}
-                           : std::vector<std::string>{};
+    auto args = std::vector<std::string>{};
+    if (argv && argc > 1) {
+        args.assign(argv + 1, argv + argc);
+    }
 
-    for (int i = 0; i < args.size(); ++i) {
+    for (size_t i = 0; i < args.size(); ++i) {
         auto arg = args.at(i);
-        if (arg == std::string("--scale")) {
+        if (arg == std::string("--scale") && i + 1 < args.size()) {
             arg = args.at(++i);
-            _impl->scale = stof(arg);
+            auto scale = stof(arg);
+            if (!(scale > 0)) {
+                throw std::invalid_argument("--scale must be positive");
+            }
+            _impl->scale = scale;
         }
     }
 
@@ -289,11 +295,20 @@ Application::~Application() {
     _impl->windows.clear();
 
     sdl::quit();
+
+    if (_instance == this) {
+        _instance = nullptr;
+    }
 #endif
 }
 
 void Application::addWindow(class Window *window) {
-    _impl->windows.push_back(window);
+    // show() on a shown window must not add it twice (it would be deleted
+    // twice)
+    if (std::find(_impl->windows.begin(), _impl->windows.end(), window) ==
+        _impl->windows.end()) {
+        _impl->windows.push_back(window);
+    }
 }
 
 void Application::removeWindow(class Window *window) {

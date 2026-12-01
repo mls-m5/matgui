@@ -34,12 +34,12 @@ bool TextEntry::onKeyDown(KeySym /*sym*/,
                           int /*repeat*/) {
     if (scancode == Keys::Backspace) {
         if (modifiers & (64 + 128)) { // ctrl left or right
-            while (_cursorPosition > 0 &&
-                   isspace(_text.at(_cursorPosition - 1))) {
+            while (_cursorPosition > 0 && isspace(static_cast<unsigned char>(
+                                              _text.at(_cursorPosition - 1)))) {
                 eraseOne();
             }
-            while (_cursorPosition > 0 &&
-                   !isspace(_text.at(_cursorPosition - 1))) {
+            while (_cursorPosition > 0 && !isspace(static_cast<unsigned char>(
+                                              _text.at(_cursorPosition - 1)))) {
                 eraseOne();
             }
             updateFontView();
@@ -97,14 +97,16 @@ void TextEntry::updateFontView() {
 // Erase one character to the left of cursor without updating the fontview
 void TextEntry::eraseOne() {
     if (_cursorPosition > 0) {
-        _text.erase(_cursorPosition - 1);
+        _text.erase(_cursorPosition - 1, 1);
         --_cursorPosition;
     }
 }
 
 // Delete one character to the right without updating the fontview
 void TextEntry::deleteOne() {
-    _text.erase(_cursorPosition);
+    if (_cursorPosition < _text.size()) {
+        _text.erase(_cursorPosition, 1);
+    }
 }
 
 } // namespace matgui
