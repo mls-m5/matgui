@@ -39,8 +39,8 @@ uniform sampler2D texture1;
 out vec4 fragColor;
 
 void main() {
-	float s = texture(texture1, fTex.xy).a;
-    fragColor = texture(texture1, fTex.xy) * s;
+    // Not premultiplied: blending multiplies with alpha
+    fragColor = texture(texture1, fTex.xy);
 }
 )_";
 

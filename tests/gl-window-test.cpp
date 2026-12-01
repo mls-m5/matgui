@@ -145,6 +145,20 @@ TEST_CASE("--scale draws in the whole window") {
     ASSERT_EQ(glGetError(), GL_NO_ERROR);
 }
 
+TEST_CASE("half transparent textures are blended once") {
+    auto window = std::make_unique<Window>("alpha", 40, 40);
+    auto texture = Texture{};
+    texture.createBitmap({Texture::Pixel{255, 255, 255, 128}}, 1, 1);
+
+    begin(*window);
+    drawTextureRect({0, 0}, 0, 40, 40, texture, DrawStyle::OrigoTopLeft);
+    // Half of the white on black, not a quarter
+    auto p = readPixel(20, 20);
+    ASSERT_GT(p.r, 120);
+    ASSERT_LT(p.r, 136);
+    ASSERT_EQ(glGetError(), GL_NO_ERROR);
+}
+
 TEST_CASE("wide lines are drawn as triangles") {
     auto window = std::make_unique<Window>("lines", 60, 50);
     auto paint = Paint{};
