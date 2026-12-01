@@ -53,8 +53,15 @@ std::string replaceAll(std::string line,
 //! "layout (location = 0) in vec4 vPosition;" is converted to
 //! in vec4 vPosition;"
 std::string removeLayout(std::string line) {
-    if (auto f = line.find("in")) {
-        line.erase(line.begin(), line.begin() + f);
+    // Everything up to the closing parenthesis (searching for "in" failed on
+    // lines without it, and found it inside words such as "binding")
+    auto f = line.find(')');
+    if (f == std::string::npos) {
+        return line;
+    }
+    line.erase(0, f + 1);
+    while (!line.empty() && isspace(static_cast<unsigned char>(line.front()))) {
+        line.erase(line.begin());
     }
     return line;
 }
