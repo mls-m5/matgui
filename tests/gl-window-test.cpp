@@ -95,6 +95,32 @@ TEST_CASE("a texture can be drawn in every window") {
     }
 }
 
+TEST_CASE("--scale draws in the whole window") {
+    Application::Scale(2);
+    auto window = std::make_unique<Window>("scaled", 50, 40);
+    Application::Scale(1);
+
+    auto red = fillPaint(1, 0, 0);
+    begin(*window);
+    // The lower right quarter of the window, in units of the draw functions
+    red.drawRect(25, 20, 25, 20);
+    ASSERT_EQ(readPixel(90, 70).r, 255);
+    ASSERT_EQ(readPixel(60, 50).r, 255);
+    ASSERT_EQ(readPixel(40, 30).r, 0);
+    ASSERT_EQ(readPixel(10, 10).r, 0);
+
+    // Viewports are scaled too
+    auto green = fillPaint(0, 1, 0);
+    pushViewport(0, 20, 25, 20); // The lower left quarter
+    green.drawRect(0, 0, 25, 20);
+    popViewport();
+    ASSERT_EQ(readPixel(10, 70).g, 255);
+    ASSERT_EQ(readPixel(48, 50).g, 255);
+    ASSERT_EQ(readPixel(52, 50).g, 0);
+    ASSERT_EQ(readPixel(10, 30).g, 0);
+    ASSERT_EQ(glGetError(), GL_NO_ERROR);
+}
+
 TEST_SUIT_END
 
 int main(int argc, char **argv) {

@@ -71,6 +71,22 @@ struct ViewportData {
 
 std::vector<ViewportData> viewportStack = {{0, 0, 0, 0}};
 
+// Pixels of the drawable per unit of the draw functions: Application::Scale()
+// and the screen's own scale (HiDPI)
+double pixelScaleX = 1;
+double pixelScaleY = 1;
+
+// The viewports are in units of the draw functions, glViewport in pixels
+void applyViewport(const ViewportData &v) {
+    auto x = static_cast<int>(std::lround(v.x * pixelScaleX));
+    auto y = static_cast<int>(std::lround(v.y * pixelScaleY));
+    glViewport(x,
+               y,
+               static_cast<int>(std::lround((v.x + v.width) * pixelScaleX)) - x,
+               static_cast<int>(std::lround((v.y + v.height) * pixelScaleY)) -
+                   y);
+}
+
 double screenWidth() {
     return viewportStack.back().width;
 }
@@ -270,21 +286,34 @@ void drawLine(vec v1, vec v2, const class Paint *paint) {
 
 void setDimensions(int width, int height) {
     viewportStack.front() = {0, 0, width, height};
-    glViewport(0, 0, width, height);
+
+    // The window can have more pixels than units (--scale, HiDPI)
+    pixelScaleX = 1;
+    pixelScaleY = 1;
+    if (auto window = SDL_GL_GetCurrentWindow()) {
+        int drawableWidth = 0, drawableHeight = 0;
+        SDL_GL_GetDrawableSize(window, &drawableWidth, &drawableHeight);
+        if (width > 0 && height > 0 && drawableWidth > 0 &&
+            drawableHeight > 0) {
+            pixelScaleX = static_cast<double>(drawableWidth) / width;
+            pixelScaleY = static_cast<double>(drawableHeight) / height;
+        }
+    }
+
+    applyViewport(viewportStack.front());
 }
 
 void pushViewport(int x, int y, int width, int height) {
     viewportStack.push_back(
         {x, -y + (viewportStack.front().height - height), width, height});
-    glViewport(x, viewportStack.back().y, width, height);
+    applyViewport(viewportStack.back());
 }
 
 void popViewport() {
     if (viewportStack.size() > 1) {
         viewportStack.pop_back();
     }
-    auto v = viewportStack.back();
-    glViewport(v.x, v.y, v.width, v.height);
+    applyViewport(viewportStack.back());
 }
 
 bool initDrawModule(double width, double height) {

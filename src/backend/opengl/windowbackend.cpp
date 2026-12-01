@@ -94,13 +94,19 @@ void createBackendWindow(sdl::Window &window,
 
     // Create our window centered
     auto scale = Application::Scale();
+    Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN |
+                   (resizable ? SDL_WINDOW_RESIZABLE : 0);
+#ifndef __EMSCRIPTEN__
+    // Draw with all the pixels of a HiDPI screen: the size of the window is
+    // in screen units, the drawable (see setDimensions) can be larger
+    flags |= SDL_WINDOW_ALLOW_HIGHDPI;
+#endif
     window = sdl::Window(title.c_str(),
                          SDL_WINDOWPOS_CENTERED,
                          SDL_WINDOWPOS_CENTERED,
                          width * scale,
                          height * scale,
-                         SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN |
-                             (resizable ? SDL_WINDOW_RESIZABLE : 0));
+                         flags);
     if (!window) {
         throw std::runtime_error("failed to create sdl window");
     }
