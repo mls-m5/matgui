@@ -68,7 +68,9 @@ void assertMainThread() {
 // Todo: implement delete later method
 SignalBase::~SignalBase() noexcept(false) {
 #ifndef __ANDROID__
-    if (std::this_thread::get_id() != mainThreadId) {
+    // The main thread is not known before the first flush (or Application)
+    if (mainThreadId != std::thread::id{} &&
+        std::this_thread::get_id() != mainThreadId) {
         std::cerr << "Error! Signals (and views) must be created and removed "
                      "from the same thread"
                   << std::endl;
