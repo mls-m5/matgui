@@ -75,6 +75,14 @@ struct Application::Impl {
         }
     }
 
+    // One bit for each button, 0 for buttons that MouseButton does not have
+    static MouseButton mouseButton(Uint8 button) {
+        if (button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2) {
+            return MouseButton(0);
+        }
+        return MouseButton(1 << (button - 1));
+    }
+
     void handleOtherEvents(Window *window,
                            SDL_Event &event,
                            bool &redrawEvent) {
@@ -88,8 +96,7 @@ struct Application::Impl {
 
         case SDL_MOUSEBUTTONDOWN: {
             auto &e = event.button;
-            auto button = MouseButton(
-                1 << (e.button - 1)); // Make one bit for each button
+            auto button = mouseButton(e.button);
             window->onPointerDown(
                 0, button, (double)e.x / scale, (double)e.y / scale);
             break;
@@ -97,8 +104,7 @@ struct Application::Impl {
 
         case SDL_MOUSEBUTTONUP: {
             auto &e = event.button;
-            auto button = MouseButton(
-                1 << (e.button - 1)); // Make one bit for each button
+            auto button = mouseButton(e.button);
             window->onPointerUp(
                 0, button, (double)e.x / scale, (double)e.y / scale);
             break;
