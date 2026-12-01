@@ -39,8 +39,8 @@ uniform sampler2D texture1;
 out vec4 fragColor;
 
 void main() {
-	float s = texture2D(texture1, fTex.xy).a;
-    fragColor = texture2D(texture1, fTex.xy) * s;
+	float s = texture(texture1, fTex.xy).a;
+    fragColor = texture(texture1, fTex.xy) * s;
 }
 )_";
 
