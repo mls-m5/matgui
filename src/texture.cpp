@@ -14,6 +14,7 @@
 #endif // DISABLE_TEXTURES
 #include "matgui/draw.h"
 #include <map>
+#include <stdexcept>
 
 namespace matgui {
 
@@ -50,6 +51,10 @@ static unsigned int createTextureFromFile(const std::string filename) {
             SDL_FreeSurface);
 
         surface = std::move(newSurface);
+        if (!surface) {
+            debug_print("could not convert file %s\n", filename.c_str());
+            return 0;
+        }
     }
 
     glGenTextures(1, &textureId);
@@ -78,11 +83,20 @@ static unsigned int createTextureFromFile(const std::string filename) {
 #endif
 }
 
+//! OpenGL reads width * height pixels from the vector
+static void checkSize(size_t size, int width, int height) {
+    if (width <= 0 || height <= 0 ||
+        size < static_cast<size_t>(width) * static_cast<size_t>(height)) {
+        throw std::invalid_argument{"too few pixels for the texture size"};
+    }
+}
+
 static unsigned int createTextureFromPixels(
     const std::vector<Texture::Pixel> &pixels, int width, int height) {
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
+    checkSize(pixels.size(), width, height);
     GLuint textureId = 0;
 
     glGenTextures(1, &textureId);
@@ -112,6 +126,7 @@ static unsigned int createGrayscaleFromPixels(
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
+    checkSize(intensities.size(), width, height);
     GLuint textureId = 0;
 
     glGenTextures(1, &textureId);
