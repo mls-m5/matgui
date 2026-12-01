@@ -22,12 +22,12 @@ struct vec {
     double x, y, z;
 };
 
+// The type of vec2's coordinates (the vertex data in the OpenGL buffers is
+// always float)
 #ifdef __ANDROID__
 typedef float DrawReal;
-#define drawTypeName GL_FLOAT
 #else
 typedef double DrawReal;
-#define drawTypeName GL_DOUBLE
 #endif
 
 struct vec2 {
