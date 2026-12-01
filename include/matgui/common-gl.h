@@ -9,6 +9,10 @@
 
 #include "debug.h"
 
+#ifdef MATGUI_BACKEND_SDL
+#error "matgui is built with MATGUI_BACKEND=sdl, which does not use OpenGL (no ShaderProgram)"
+#endif
+
 #ifdef __ANDROID__
 //#include <GLES2/gl2.h>
 //#include <GLES2/gl2ext.h>

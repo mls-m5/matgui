@@ -5,8 +5,13 @@ project(MatGui)
 
 enable_testing()
 
-# The render backend (see src/renderbackend.h)
-set(MATGUI_BACKEND opengl)
+# The render backend: "opengl" draws with OpenGL 3.2 / OpenGL ES 3 shaders,
+# "sdl" draws with SDL_Renderer (SDL >= 2.0.18) and does not use OpenGL.
+set(MATGUI_BACKEND opengl CACHE STRING "Render backend: opengl or sdl")
+set_property(CACHE MATGUI_BACKEND PROPERTY STRINGS opengl sdl)
+if (NOT MATGUI_BACKEND MATCHES "^(opengl|sdl)$")
+    message(FATAL_ERROR "MATGUI_BACKEND must be opengl or sdl, not ${MATGUI_BACKEND}")
+endif()
 
 set(MATGUI_BACKEND_SOURCE src/backend/${MATGUI_BACKEND}/${MATGUI_BACKEND}.cpp)
 
@@ -19,7 +24,9 @@ else()
 endif()
 
 add_subdirectory(lib/sdlpp)
-add_subdirectory(lib/glpp)
+if (MATGUI_BACKEND STREQUAL "opengl")
+    add_subdirectory(lib/glpp)
+endif()
 
 target_include_directories(
     MatGui
@@ -35,15 +42,23 @@ target_include_directories(
 target_link_libraries(
     MatGui
     sdlpp
-    glpp
     )
+
+if (MATGUI_BACKEND STREQUAL "opengl")
+    target_link_libraries(MatGui glpp)
+    target_compile_definitions(MatGui PUBLIC MATGUI_BACKEND_OPENGL=1)
+else()
+    target_compile_definitions(MatGui PUBLIC MATGUI_BACKEND_SDL=1)
+endif()
 
 # MatGui uses image loading independently of its SDL wrapper.
 if (EMSCRIPTEN)
     target_compile_options(MatGui PUBLIC -sUSE_SDL_IMAGE=2)
     target_link_options(MatGui PUBLIC -sUSE_SDL_IMAGE=2)
-    # The windows ask for an OpenGL ES 3 context, which is WebGL 2.
-    target_link_options(MatGui PUBLIC -sMAX_WEBGL_VERSION=2)
+    if (MATGUI_BACKEND STREQUAL "opengl")
+        # The windows ask for an OpenGL ES 3 context, which is WebGL 2.
+        target_link_options(MatGui PUBLIC -sMAX_WEBGL_VERSION=2)
+    endif()
 else()
     find_package(SDL2_image REQUIRED)
     target_link_libraries(MatGui SDL2_image::SDL2_image)
@@ -54,7 +69,7 @@ if(CMAKE_CXX_COMPILER MATCHES "/em\\+\\+(-[a-zA-Z0-9.])?$")
   set(CMAKE_CXX_COMPILER_ID "Emscripten")
 endif()
 
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Emscripten")
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Emscripten" AND MATGUI_BACKEND STREQUAL "opengl")
 find_package(OpenGL REQUIRED)
 target_link_libraries(MatGui ${OPENGL_LIBRARIES})
 endif()
