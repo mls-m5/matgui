@@ -7,30 +7,12 @@
 
 #include "matgui/window.h"
 #include "../lib/sdlpp/include/sdlpp/mouse.hpp"
-#include "../lib/sdlpp/include/sdlpp/opengl.hpp"
 #include "matgui/application.h"
 #include "matgui/draw.h"
 #include "windowdata.h"
 #include <SDL2/SDL_video.h>
 #include <iostream>
 #include <string>
-
-namespace {
-
-void checkSDLError(int line = -1) {
-
-#ifndef NDEBUG
-    const char *error = SDL_GetError();
-    if (*error != '\0') {
-        std::cout << "SDL Error: " << error << "\n";
-        if (line != -1)
-            std::cerr << " + line: " << line << "\n";
-        SDL_ClearError();
-    }
-#endif
-}
-
-} // namespace
 
 namespace matgui {
 
@@ -45,66 +27,18 @@ void Window::bordered(bool state) {
 Window::Window(std::string title, int width, int height, bool resizable) {
     _windowData = std::make_unique<WindowData>();
 
-#ifdef USING_GL2
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#else
-    // Request opengl 3.2 context.
-    sdl::gl::setAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    sdl::gl::setAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-    sdl::gl::setAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
-                          SDL_GL_CONTEXT_PROFILE_CORE);
-#endif
-    sdl::gl::setAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    sdl::gl::setAttribute(SDL_GL_DEPTH_SIZE, 24);
-
-    if (Application::MSAA()) {
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, Application::MSAA());
-    }
-
-    // Create our window centered
-    auto scale = Application::Scale();
-    _windowData->window =
-        sdl::Window(title.c_str(),
-                    SDL_WINDOWPOS_CENTERED,
-                    SDL_WINDOWPOS_CENTERED,
-                    width * scale,
-                    height * scale,
-                    SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN |
-                        (resizable ? SDL_WINDOW_RESIZABLE : 0));
-    if (!_windowData->window) {
-        throw std::runtime_error("failed to create sdl window");
-    }
+    createBackendWindow(_windowData->window,
+                        _windowData->backend,
+                        title,
+                        width,
+                        height,
+                        resizable);
     _windowData->windowId = _windowData->window.id();
-
-    checkSDLError(__LINE__);
-
-    _windowData->context = SDL_GL_CreateContext(_windowData->window);
-    checkSDLError(__LINE__);
-
-    // Windows needs to make the context current
-
-    if (SDL_GL_MakeCurrent(_windowData->window.get(), _windowData->context)) {
-        throw std::runtime_error("could not make SDL GL context active");
-    }
-
-#ifdef USING_GLEW
-    GLenum err = glewInit();
-    if (err != GLEW_OK) {
-        cout << "Problems with glewInit" << endl;
-    }
-#endif
 
     location(0, 0, width, height);
     initDrawModule(
         this->width(),
         this->height()); // Init the drawmodule for the CURRENT CONTEXT
-
-    // This makes our buffer swap synchronized with the monitor's vertical
-    // refresh
-    sdl::gl::setSwapInterval(1);
 
     Application::instance()->addWindow(this);
 }
@@ -114,7 +48,10 @@ Window::~Window() {
 }
 
 void Window::clear() {
-    SDL_GL_MakeCurrent(_windowData->window, _windowData->context);
+    makeBackendWindowCurrent(_windowData->window,
+                             _windowData->backend,
+                             static_cast<int>(width()),
+                             static_cast<int>(height()));
     auto &color = currentStyle.fill;
     matgui::clear(color.r, color.g, color.b, color.a);
 }
@@ -124,7 +61,7 @@ void Window::draw() {
 }
 
 void Window::swap() {
-    _windowData->window.swap();
+    presentBackendWindow(_windowData->window, _windowData->backend);
 }
 
 bool Window::onRequestClose() {

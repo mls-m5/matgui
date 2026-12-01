@@ -8,8 +8,8 @@
 #include "matgui/fontview.h"
 #include "cmath"
 #include "fontdata.h"
-#include "matgui/common-gl.h"
 #include "matgui/draw.h"
+#include "renderbackend.h"
 
 #ifdef USE_BITMAP_FONT
 #include "matgui/bitmapfont.h"
@@ -18,16 +18,22 @@
 
 #include <SDL2/SDL_ttf.h>
 
-typedef SDL_Color ColorType;
 #endif
 
 namespace matgui {
+
+#ifdef USE_BITMAP_FONT
+using TextColor = ColorType;
+#else
+// matgui::ColorType (bitmapfont.h) can be seen here in the unity build
+using TextColor = SDL_Color;
+#endif
 
 class FontView::FontViewData {
 public:
     ~FontViewData() {
         if (texture) {
-            glDeleteTextures(1, &texture);
+            deleteTexture(texture);
         }
     }
 
@@ -47,61 +53,43 @@ public:
             //            lineHeight = 0;
 
 #else
-            auto messageSurface = TTF_RenderUTF8_Blended(
-                const_cast<TTF_Font *>(view._font._data->font),
-                view._text.c_str(),
+            auto messageSurface = renderTtfText(
+                static_cast<const FontType *>(view._font._data->font),
+                view._text,
                 color);
-            auto pixels = [&] { return messageSurface->pixels; };
+            if (!messageSurface) {
+                return;
+            }
+            auto pixels = [&] {
+                return static_cast<const unsigned char *>(
+                    messageSurface->pixels);
+            };
+
+            // The bitmap font's line is a few pixels high and its baseline is
+            // drawn at y. A ttf line is much higher: center it at y instead.
+            lineHeight = messageSurface->h / 2;
 #endif
 
             if (texture == 0) {
-                // Generate an OpenGL 2D texture from the SDL_Surface.
-                glGenTextures(1, &texture);
-                glBindTexture(GL_TEXTURE_2D, texture);
-                glTexParameteri(
-                    GL_TEXTURE_2D,
-                    GL_TEXTURE_WRAP_S,
-                    GL_CLAMP_TO_EDGE); // This is important for webgl otherwhise
-                                       // only a black box is drawn
-                glTexParameteri(GL_TEXTURE_2D,
-                                GL_TEXTURE_WRAP_T,
-                                GL_CLAMP_TO_EDGE); // for non pow2 size textures
-
 #ifdef USE_BITMAP_FONT
-                glTexParameteri(
-                    GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-                glTexParameterf(
-                    GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                auto filter = TextureFilter::Nearest;
 #else
-                glTexParameteri(
-                    GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTexParameterf(
-                    GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                auto filter = TextureFilter::Linear;
 #endif
+                texture = createRgbaTexture(pixels(),
+                                            messageSurface->w,
+                                            messageSurface->h,
+                                            filter,
+                                            true);
             }
             else {
-                glBindTexture(GL_TEXTURE_2D,
-                              texture); // the texture name is already created
+                // the texture is already created
+                updateRgbaTexture(
+                    texture, pixels(), messageSurface->w, messageSurface->h);
             }
-
-            glTexImage2D(GL_TEXTURE_2D,
-                         0,
-                         MATGUI_INTERNAL_TEXTURE_FORMAT,
-                         messageSurface->w,
-                         messageSurface->h,
-                         0,
-                         GL_RGBA,
-                         GL_UNSIGNED_BYTE,
-                         pixels());
 
             view._width = messageSurface->w;
             view._height = messageSurface->h;
-
-#ifdef USE_BITMAP_FONT
-
-#else
-            SDL_FreeSurface(messageSurface);
-#endif
 
             view._needsUpdate = false;
         }
@@ -137,7 +125,7 @@ public:
     }
 
     unsigned texture = 0;
-    ColorType color = {255, 255, 255, 1};
+    TextColor color = {255, 255, 255, 255};
     FontView::Alignment alignment = FontView::Center;
     int lineHeight = 0;
 };

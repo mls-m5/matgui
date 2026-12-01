@@ -1,6 +1,8 @@
 // Copyright © Mattias Larsson Sköld 2020
 
-#include "../src/translateshader.cpp"
+// Linked from MatGui (including the .cpp gave duplicate symbols with the
+// static library that Emscripten builds)
+#include "../src/backend/opengl/translateshader.h"
 #include "mls-unit-test/unittest.h"
 #include <sstream>
 #include <string>

@@ -7,13 +7,15 @@
 
 #include "matgui/texture.h"
 
-#include "matgui/common-gl.h"
-// #include "SDL2/SDL_opengl.h"
+#include "matgui/debug.h"
+#include "renderbackend.h"
 #ifndef DISABLE_TEXTURES
 #include "SDL2/SDL_image.h"
 #endif // DISABLE_TEXTURES
 #include "matgui/draw.h"
+#include <cstdint>
 #include <map>
+#include <memory>
 
 namespace matgui {
 
@@ -27,8 +29,6 @@ static unsigned int createTextureFromFile(const std::string filename) {
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
-
-    GLuint textureId = 0;
 
     if (!isTexturesInitialized) {
         IMG_Init(IMG_INIT_PNG);
@@ -50,31 +50,19 @@ static unsigned int createTextureFromFile(const std::string filename) {
             SDL_FreeSurface);
 
         surface = std::move(newSurface);
+        if (!surface) {
+            debug_print("could not convert file %s\n", filename.c_str());
+            return 0;
+        }
     }
 
-    glGenTextures(1, &textureId);
-    glBindTexture(GL_TEXTURE_2D, textureId);
-
-    int mode = GL_RGB;
-
-    if (surface->format->BytesPerPixel == 4) {
-        mode = GL_RGBA;
-    }
-
-    glTexImage2D(GL_TEXTURE_2D,
-                 0,
-                 mode,
-                 surface->w,
-                 surface->h,
-                 0,
-                 mode,
-                 GL_UNSIGNED_BYTE,
-                 surface->pixels);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-    return textureId;
+    // A RGBA32 surface has no padding between the rows
+    return createRgbaTexture(
+        static_cast<const unsigned char *>(surface->pixels),
+        surface->w,
+        surface->h,
+        TextureFilter::Linear,
+        false);
 #endif
 }
 
@@ -83,27 +71,8 @@ static unsigned int createTextureFromPixels(
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
-    GLuint textureId = 0;
-
-    glGenTextures(1, &textureId);
-    glBindTexture(GL_TEXTURE_2D, textureId);
-
-    int mode = GL_RGBA;
-
-    glTexImage2D(GL_TEXTURE_2D,
-                 0,
-                 mode,
-                 width,
-                 height,
-                 0,
-                 mode,
-                 GL_UNSIGNED_BYTE,
-                 &pixels[0].r);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-    return textureId;
+    return createRgbaTexture(
+        &pixels[0].r, width, height, TextureFilter::Linear, false);
 #endif
 }
 
@@ -112,13 +81,6 @@ static unsigned int createGrayscaleFromPixels(
 #ifdef DISABLE_TEXTURES
     return 0;
 #else
-    GLuint textureId = 0;
-
-    glGenTextures(1, &textureId);
-    glBindTexture(GL_TEXTURE_2D, textureId);
-
-    int mode = GL_RGBA;
-
     std::vector<Texture::Pixel> pixels;
     pixels.reserve(intensities.size());
     for (size_t i = 0; i < intensities.size(); ++i) {
@@ -126,20 +88,8 @@ static unsigned int createGrayscaleFromPixels(
         pixels.push_back(Texture::Pixel(intensity, intensity, intensity));
     }
 
-    glTexImage2D(GL_TEXTURE_2D,
-                 0,
-                 mode,
-                 width,
-                 height,
-                 0,
-                 mode,
-                 GL_UNSIGNED_BYTE,
-                 &pixels[0].r);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-    return textureId;
+    return createRgbaTexture(
+        &pixels[0].r, width, height, TextureFilter::Linear, false);
 #endif
 }
 
@@ -153,19 +103,15 @@ Texture::~Texture() {
 
 void Texture::interpolation(Interpolation interpolation) {
 #ifndef DISABLE_TEXTURES
-    glBindTexture(GL_TEXTURE_2D, *this);
     switch (interpolation) {
     case Interpolation::Linear:
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        textureFilter(*this, TextureFilter::Linear);
         break;
 
     case Interpolation::Nearest:
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        textureFilter(*this, TextureFilter::Nearest);
         break;
     }
-    glBindTexture(GL_TEXTURE_2D, 0);
 #endif
 }
 
@@ -219,7 +165,7 @@ void Texture::texture(unsigned int ptr) {
     clear();
     _texturePtr = std::shared_ptr<void>((void *)(intptr_t)ptr, [](void *ptr) {
 #ifndef DISABLE_TEXTURES
-        glDeleteTextures(1, (unsigned int *)&ptr);
+        deleteTexture(static_cast<unsigned>(reinterpret_cast<intptr_t>(ptr)));
 #endif
     });
 }
@@ -238,10 +184,10 @@ void Texture::load(const std::string filename, bool addToLibrary) {
 }
 
 void Texture::bind() const {
-    glBindTexture(GL_TEXTURE_2D, *this);
+    bindTexture(*this);
 }
 
 void Texture::unbind() {
-    glBindTexture(GL_TEXTURE_2D, 0);
+    bindTexture(0);
 }
 } /* namespace matgui */

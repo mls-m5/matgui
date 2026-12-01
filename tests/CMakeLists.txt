@@ -6,6 +6,7 @@ enable_testing()
 
 add_executable(
     matgui-tests
+    drawmatrix-test.cpp
     font-test.cpp
     shadertranslate-test.cpp
     signal-test.cpp
@@ -16,6 +17,8 @@ target_include_directories(
     matgui-tests
     PRIVATE
     tests
+    # Tests for internal headers
+    ${PROJECT_SOURCE_DIR}/src
 )
 
 add_test(

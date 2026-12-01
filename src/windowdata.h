@@ -9,13 +9,14 @@
 
 #include "../lib/sdlpp/include/sdlpp/window.hpp"
 #include "matgui/window.h"
-#include <SDL2/SDL_video.h> //For SDL_GLContext
+#include "windowbackend.h" // From src/backend/<backend>/
 
 namespace matgui {
 
 struct Window::WindowData {
     sdl::Window window;
-    void *context;
+    // Declared after the window, so that it is destroyed before it
+    WindowBackendData backend;
     Uint32 windowId = 0;
     //! Invalid: The window needs redrawing (when continuous updates = false)
     bool invalid = true;

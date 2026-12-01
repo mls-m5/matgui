@@ -12,6 +12,7 @@
 #include <memory>
 #include <vector>
 
+#include "drawmatrix.h"
 #include "matgui/shaderprogram.h"
 
 #define debug_check_true(cond, text)                                           \
@@ -49,36 +50,10 @@ struct colorDataStruct {
     GLfloat r, g, b, a;
 };
 
-void identityMatrix(GLfloat *matrix) {
-    for (int i = 0; i < 16; ++i) {
-        matrix[i] = 0;
-    }
-    for (int i = 0; i < 4; ++i) {
-        matrix[i + i * 4] = 1;
-    }
-}
-
 void modelTransform(
     unsigned int pointer, vec p, double a, double scaleX, double scaleY) {
-    identityMatrix(transformMatrix);
-
-    double s = 0, c = 1;
-    if (a) {
-        s = sin(a);
-        c = cos(a);
-    }
-
-    auto screenWidth = matgui::screenWidth();
-    auto screenHeight = matgui::screenHeight();
-
-    transformMatrix[0] = c * scaleX / screenWidth * 2;
-    transformMatrix[1] = s * scaleX / screenWidth * 2;
-    transformMatrix[4] = s * scaleY / screenHeight * 2;
-    transformMatrix[5] = -c * scaleY / screenHeight * 2;
-
-    transformMatrix[12] = p.x / screenWidth * 2 - 1.;
-    transformMatrix[13] = -p.y / screenHeight * 2 + 1.;
-    transformMatrix[14] = p.z;
+    modelMatrix(
+        transformMatrix, p, a, scaleX, scaleY, screenWidth(), screenHeight());
 
     glUniformMatrix4fv(pointer, 1, GL_FALSE, transformMatrix);
 }
@@ -127,19 +102,8 @@ void drawRect(const float *location, const class Paint *paint) {
 }
 
 void drawTriangle(vec v1, vec v2, vec v3, const Paint *paint) {
-    typedef float T;
-    // clang-format off
-    const T location[] = {
-        (T)((v2.x - v1.x) / screenWidth() * 2.),
-        (T)(-(v2.y - v1.y) / screenHeight() * 2.),
-        (T)(v2.z - v1.z), 0,
-
-        (T)((v3.x - v1.x) / screenWidth() * 2), (T)(-(v3.y - v1.y) / screenHeight() * 2), 0, 0,
-        0, 0, 1, 0,
-        (T)(v1.x / screenWidth() * 2. - 1.),
-        (T)(-v1.y / screenHeight() * 2. + 1.), (T)v1.z, 1,
-    };
-    // clang-format on
+    float location[16];
+    triangleMatrix(location, v1, v2, v3, screenWidth(), screenHeight());
 
     drawTriangle(location, paint);
 }
@@ -261,32 +225,12 @@ void drawLine(T *location, const Paint *paint) {
 
 void drawLine(
     double x1, double y1, double x2, double y2, const class Paint *paint) {
-    typedef float T;
-    // clang-format off
-    const T location[] = {
-        (T)((x2 - x1) / screenWidth() * 2.), (T)(-(y2 - y1) / screenHeight() * 2.), 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        (T)(x1 / screenWidth() * 2. - 1.), (T)(-y1 / screenHeight() * 2. + 1.), 0, 1,
-    };
-    // clang-format on
-
-    drawLine(location, paint);
+    drawLine(vec{x1, y1}, vec{x2, y2}, paint);
 }
 
 void drawLine(vec v1, vec v2, const class Paint *paint) {
-    typedef float T;
-    // clang-format off
-    const T location[] = {
-        (T)((v2.x - v1.x) / screenWidth() * 2.),
-        (T)(-(v2.y - v1.y) / screenHeight() * 2.),
-        (T)(v2.z - v1.z), 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        (T)(v1.x / screenWidth() * 2. - 1.),
-        (T)(-v1.y / screenHeight() * 2. + 1.), (T)v1.z, 1,
-    };
-    // clang-format on
+    float location[16];
+    lineMatrix(location, v1, v2, screenWidth(), screenHeight());
 
     drawLine(location, paint);
 }

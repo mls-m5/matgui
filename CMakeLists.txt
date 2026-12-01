@@ -5,12 +5,17 @@ project(MatGui)
 
 enable_testing()
 
+# The render backend (see src/renderbackend.h)
+set(MATGUI_BACKEND opengl)
+
+set(MATGUI_BACKEND_SOURCE src/backend/${MATGUI_BACKEND}/${MATGUI_BACKEND}.cpp)
+
 if (EMSCRIPTEN)
     # Newer Emscripten builds real shared libraries (side modules), which a
     # normal program cannot link to.
-    add_library(MatGui STATIC matgui.cpp)
+    add_library(MatGui STATIC matgui.cpp ${MATGUI_BACKEND_SOURCE})
 else()
-    add_library(MatGui SHARED matgui.cpp)
+    add_library(MatGui SHARED matgui.cpp ${MATGUI_BACKEND_SOURCE})
 endif()
 
 add_subdirectory(lib/sdlpp)
@@ -24,6 +29,7 @@ target_include_directories(
        SDL2_image
     PRIVATE
        src
+       src/backend/${MATGUI_BACKEND}
     )
 
 target_link_libraries(
