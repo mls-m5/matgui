@@ -40,11 +40,24 @@ inline TtfSurface renderTtfText(const FontType *font,
 
 #endif
 
+#include "matgui/texture.h"
+#include <map>
+#include <string>
+
 namespace matgui {
 
 class FontData {
 public:
     FontType *font = nullptr;
+
+    // The texts drawn with Font::draw, so that a text is not rendered and
+    // uploaded again every time it is drawn
+    struct CachedText {
+        Texture texture;
+        int width = 0;
+        int height = 0;
+    };
+    std::map<std::string, CachedText> cachedTexts;
 };
 
 } // namespace matgui

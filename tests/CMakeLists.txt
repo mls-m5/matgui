@@ -45,6 +45,10 @@ if (MATGUI_BACKEND STREQUAL "opengl")
     add_executable(matgui-gl-tests gl-window-test.cpp)
     target_include_directories(matgui-gl-tests PRIVATE tests)
     target_link_libraries(matgui-gl-tests MatGui SDL2_image)
+    target_compile_definitions(
+        matgui-gl-tests
+        PRIVATE
+        MATGUI_TEST_FONT="${PROJECT_SOURCE_DIR}/demos/font/Ubuntu-R.ttf")
     add_test(NAME matgui-gl-tests COMMAND matgui-gl-tests)
     set_tests_properties(matgui-gl-tests PROPERTIES SKIP_RETURN_CODE 77)
 endif()

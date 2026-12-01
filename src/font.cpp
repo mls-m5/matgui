@@ -20,19 +20,10 @@ struct FontDescriptionStruct {
     FontType *font;
 };
 
-// Unoptimized function to draw text, consider to use fontview instead to buffer
-// data
-void renderText(const FontType *font,
-                unsigned char r,
-                unsigned char g,
-                unsigned char b,
-                double x,
-                double y,
-                double z,
-                const std::string &text,
-                int alignment);
-
 namespace {
+
+// Font::draw keeps at most this many texts
+constexpr size_t maxCachedTexts = 64;
 
 struct FontState {
     std::list<FontDescriptionStruct> loadedFonts;
@@ -40,33 +31,19 @@ struct FontState {
     std::string defaultFontPath = "font/Ubuntu-R.ttf";
 };
 
-} // namespace
+// Render a text in white to a texture
+FontData::CachedText renderText(const FontType *font, const std::string &text) {
+    auto cached = FontData::CachedText{};
 
-void renderText(const FontType *font,
-                unsigned char r,
-                unsigned char g,
-                unsigned char b,
-                double x,
-                double y,
-                double z,
-                const std::string &text,
-                int alignment) {
-    if (!font)
-        return;
-    enableAlphaBlending();
-
-    // Create some variables.
 #ifdef USE_BITMAP_FONT
-    (void)r;
-    (void)g;
-    (void)b;
+    (void)font;
     auto messageSurface = std::make_unique<BitmapFont>(text);
     auto pixels = [&] { return messageSurface->pixels.data(); };
 
 #else
-    auto messageSurface = renderTtfText(font, text, {r, g, b, 255});
+    auto messageSurface = renderTtfText(font, text, {255, 255, 255, 255});
     if (!messageSurface) {
-        return;
+        return cached;
     }
 
     auto pixels = [&] {
@@ -74,24 +51,17 @@ void renderText(const FontType *font,
     };
 #endif
 
-    // Create a texture just for this text
-    auto texture = createRgbaTexture(pixels(),
-                                     messageSurface->w,
-                                     messageSurface->h,
-                                     TextureFilter::Linear,
-                                     true);
-
-    drawTextureRect({x + messageSurface->w * alignment / 2, y, z},
-                    0,
-                    messageSurface->w,
-                    messageSurface->h,
-                    texture,
-                    DrawStyle::CenterOrigo);
-
-    // Clean up.
-
-    deleteTexture(texture);
+    cached.texture.texture(createRgbaTexture(pixels(),
+                                             messageSurface->w,
+                                             messageSurface->h,
+                                             TextureFilter::Linear,
+                                             true));
+    cached.width = messageSurface->w;
+    cached.height = messageSurface->h;
+    return cached;
 }
+
+} // namespace
 
 Font::Font(const std::string filename, int size) : Font() {
 #ifdef USE_BITMAP_FONT
@@ -139,7 +109,30 @@ Font::Font(const Font &font) : _data(std::make_unique<FontData>()) {
 Font::~Font() = default;
 
 void Font::draw(double x, double y, const std::string &text, bool centered) {
-    renderText(_data->font, 255, 255, 255, x, y, 0, text, centered);
+    if (!_data->font) {
+        return;
+    }
+
+    auto &cache = _data->cachedTexts;
+    auto found = cache.find(text);
+    if (found == cache.end()) {
+        if (cache.size() >= maxCachedTexts) {
+            cache.clear();
+        }
+        found = cache.emplace(text, renderText(_data->font, text)).first;
+    }
+    auto &cached = found->second;
+    if (!cached.texture) {
+        return;
+    }
+
+    enableAlphaBlending();
+    drawTextureRect({x + cached.width * centered / 2, y, 0},
+                    0,
+                    cached.width,
+                    cached.height,
+                    cached.texture,
+                    DrawStyle::CenterOrigo);
 }
 
 void Font::DefaultFontPath(std::string path) {
@@ -148,6 +141,7 @@ void Font::DefaultFontPath(std::string path) {
 
 Font &Font::operator=(const Font &font) {
     _data->font = font._data->font;
+    _data->cachedTexts.clear(); // Drawn with the old font
     return *this;
 }
 

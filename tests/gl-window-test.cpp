@@ -5,6 +5,7 @@
 #include "matgui/application.h"
 #include "matgui/common-gl.h"
 #include "matgui/draw.h"
+#include "matgui/font.h"
 #include "matgui/paint.h"
 #include "matgui/texture.h"
 #include "matgui/window.h"
@@ -156,6 +157,37 @@ TEST_CASE("half transparent textures are blended once") {
     auto p = readPixel(20, 20);
     ASSERT_GT(p.r, 120);
     ASSERT_LT(p.r, 136);
+    ASSERT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_CASE("Font::draw draws the same text the same way again") {
+    auto window = std::make_unique<Window>("font", 80, 40);
+    // The path is only used with SDL2_ttf (MATGUI_TTF_FONT)
+    auto font = Font{MATGUI_TEST_FONT, 30};
+    ASSERT_TRUE(font);
+
+    auto whitePixels = [] {
+        auto count = 0;
+        for (int y = 0; y < 40; ++y) {
+            for (int x = 0; x < 80; ++x) {
+                count += readPixel(x, y).r > 0;
+            }
+        }
+        return count;
+    };
+
+    begin(*window);
+    font.draw(40, 20, "hej", true);
+    auto first = whitePixels();
+    ASSERT_GT(first, 10);
+
+    begin(*window);
+    font.draw(40, 20, "hej", true); // From the cache
+    ASSERT_EQ(whitePixels(), first);
+
+    begin(*window);
+    font.draw(40, 20, "hej hej", true);
+    ASSERT_GT(whitePixels(), first);
     ASSERT_EQ(glGetError(), GL_NO_ERROR);
 }
 
