@@ -142,7 +142,9 @@ Application::Application(int argc, char **argv)
             "Application already created in other part of program");
     }
 
-    auto args = std::vector<std::string>{argv + 1, argv + argc};
+    // argc can be 0 (Application(0, nullptr)): then there are no arguments
+    auto args = (argc > 1) ? std::vector<std::string>{argv + 1, argv + argc}
+                           : std::vector<std::string>{};
 
     for (int i = 0; i < args.size(); ++i) {
         auto arg = args.at(i);
