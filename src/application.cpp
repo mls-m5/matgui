@@ -40,12 +40,19 @@ struct Application::Impl {
 
     std::unordered_map<size_t, std::unique_ptr<StateBase>> applicationState;
 
+    // Callbacks may delete or hide windows, so a window pointer has to be
+    // checked against the list again after user code has run
+    bool hasWindow(const Window *window) const {
+        return std::find(windows.begin(), windows.end(), window) !=
+               windows.end();
+    }
+
     void handleWindowEvents(Window *window,
                             const SDL_Event &event,
                             bool &redrawEvent) {
         switch (event.window.event) {
         case SDL_WINDOWEVENT_CLOSE:
-            if (not window->onRequestClose()) {
+            if (not window->onRequestClose() && hasWindow(window)) {
                 window->hide();
             }
             break;
@@ -194,10 +201,18 @@ inline void Application::innerLoop() {
     }
 #endif
 
-    for (auto it : _impl->windows) {
+    // A copy, since a frame callback may delete or hide windows
+    auto windows = _impl->windows;
+    for (auto it : windows) {
+        if (!_impl->hasWindow(it)) {
+            continue;
+        }
         if (_impl->continuousUpdates || it->invalid()) {
             it->clear();
             it->frameUpdate.directCall(passedTime);
+            if (!_impl->hasWindow(it)) {
+                continue;
+            }
             it->draw();
             it->swap();
             it->invalid(false);
@@ -273,7 +288,8 @@ bool Application::handleEvents() {
             else {
                 _impl->handleOtherEvents(window, event, redrawEvent);
             }
-            if (redrawEvent) {
+            // The event handlers may have deleted the window
+            if (redrawEvent && _impl->hasWindow(window)) {
                 window->invalidate();
             }
         }
@@ -313,6 +329,9 @@ void Application::addWindow(class Window *window) {
 
 void Application::removeWindow(class Window *window) {
     _impl->windows.remove(window);
+    if (_impl->activeWindow == window) {
+        _impl->activeWindow = nullptr;
+    }
     if (_impl->windows.empty()) {
         _instance->quit();
     }

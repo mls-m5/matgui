@@ -214,6 +214,40 @@ TEST_CASE("wide lines are drawn as triangles") {
     ASSERT_EQ(glGetError(), GL_NO_ERROR);
 }
 
+// The two tests below run the main loop until no window is left, so they
+// come last
+
+TEST_CASE("a close callback may delete its window") {
+    auto *window = new Window("closed", 40, 30);
+    window->closeSignal.connect([&window]() -> bool {
+        delete window;
+        return false; // The application would hide the window otherwise
+    });
+    window->clear(); // Makes its window current, to get its id
+    auto event = SDL_Event{};
+    event.type = SDL_WINDOWEVENT;
+    event.window.event = SDL_WINDOWEVENT_CLOSE;
+    event.window.windowID = SDL_GetWindowID(SDL_GL_GetCurrentWindow());
+    SDL_PushEvent(&event);
+    Application::instance()->mainLoop(); // Ends when no window is left
+}
+
+TEST_CASE("frame callbacks may delete windows") {
+    Application::ContinuousUpdates(true);
+    auto *first = new Window("first", 40, 30);
+    auto *second = new Window("second", 40, 30);
+    int frames = 0;
+    first->frameUpdate.connect([&](double) {
+        ++frames;
+        delete second; // Later in the window list
+        delete first;  // Itself, last since it owns this function
+    });
+    second->frameUpdate.connect([&](double) { ++frames; });
+    Application::instance()->mainLoop(); // Ends when no window is left
+    Application::ContinuousUpdates(false);
+    ASSERT_EQ(frames, 1);
+}
+
 TEST_SUIT_END
 
 int main(int argc, char **argv) {
