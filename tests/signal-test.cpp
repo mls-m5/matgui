@@ -292,4 +292,43 @@ TEST_CASE("disconnect inside flush") {
     ASSERT_EQ(count, 1);
 }
 
+TEST_CASE("delete signal inside its own flush") {
+    auto signal = std::make_unique<Signal<int>>();
+    int count = 0;
+
+    signal->connect([&](int) {
+        ++count;
+        signal.reset(); // As when a button's click handler deletes the button
+    });
+
+    signal->emit(1);
+    signal->emit(2);
+    flushSignals();
+
+    ASSERT_EQ(count, 1);
+}
+
+TEST_CASE("delete later signals inside flush") {
+    auto first = std::make_unique<Signal<void>>();
+    auto second = std::make_unique<Signal<void>>();
+    auto third = std::make_unique<Signal<void>>();
+    int count = 0;
+
+    first->connect([&]() {
+        // The captures go away with the first signal: read them before
+        auto &later = second;
+        first.reset();
+        later.reset();
+    });
+    second->connect([&]() { ++count; });
+    third->connect([&]() { ++count; });
+
+    first->emit();
+    second->emit();
+    third->emit();
+    flushSignals();
+
+    ASSERT_EQ(count, 1);
+}
+
 TEST_SUIT_END

@@ -31,6 +31,9 @@ protected:
     typedef std::lock_guard<std::mutex> LockGuard;
     std::mutex _mutex;
     bool _onlySaveLast = false;
+    // Set to false when the signal is deleted, so that a flush can see if a
+    // callback deleted the signal (for example a button deleting itself)
+    std::shared_ptr<bool> _alive = std::make_shared<bool>(true);
 };
 
 // A class used for queuing up signal calls
@@ -95,10 +98,15 @@ struct StdFunctionConnection {
 // The loop used to flush signals
 // Defined once to avoid maintenance in multiple places
 // The macro iterates over all connections and removes invalid ones
-#define matsig_flush_loop(callStatement)                                       \
+// If a callback deletes the signal, deletedStatement (a return) is run
+#define matsig_flush_loop(callStatement, deletedStatement)                     \
     for (auto it = this->begin(); it != this->end();) {                        \
         if (*it) {                                                             \
+            auto alive = _alive;                                               \
             callStatement;                                                     \
+            if (!*alive) {                                                     \
+                deletedStatement                                               \
+            }                                                                  \
             ++it;                                                              \
         }                                                                      \
         else {                                                                 \
@@ -151,7 +159,7 @@ public:
             // directly in case it is a sigle element list
             auto arg = _queue.front();
             _queue.pop();
-            matsig_flush_loop(it->call(arg.data));
+            matsig_flush_loop(it->call(arg.data), return;);
         }
     }
 
@@ -162,7 +170,7 @@ public:
         std::is_void<T>::value>::type // This checks if the return value is void
     directCall(_argument arg = 0) {
         if (!this->empty()) {
-            matsig_flush_loop(it->call(arg));
+            matsig_flush_loop(it->call(arg), return;);
         }
     }
 
@@ -174,7 +182,7 @@ public:
     directCall(_argument arg = 0) {
         if (!this->empty()) {
             _returnValue ret = 0;
-            matsig_flush_loop(ret = it->callReturn(arg));
+            matsig_flush_loop(ret = it->callReturn(arg), return ret;);
             return ret;
         }
         return 0;
@@ -301,7 +309,7 @@ public:
             // removes element from que so that a new element can be added
             // directly in case it is a sigle element list
             _queue.pop();
-            matsig_flush_loop(it->call());
+            matsig_flush_loop(it->call(), return;);
         }
     }
 
@@ -313,7 +321,7 @@ public:
                                                           // void
     directCall() {
         if (!this->empty()) {
-            matsig_flush_loop(it->call());
+            matsig_flush_loop(it->call(), return;);
         }
     }
 
@@ -325,7 +333,7 @@ public:
     directCall() {
         if (!this->empty()) {
             _returnValue ret = 0;
-            matsig_flush_loop(ret = it->callReturn());
+            matsig_flush_loop(ret = it->callReturn(), return ret;);
             return ret;
         }
         return 0;
