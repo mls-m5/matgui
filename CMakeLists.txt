@@ -13,6 +13,9 @@ if (NOT MATGUI_BACKEND MATCHES "^(opengl|sdl)$")
     message(FATAL_ERROR "MATGUI_BACKEND must be opengl or sdl, not ${MATGUI_BACKEND}")
 endif()
 
+# Text is drawn with the built in bitmap font unless this is set
+option(MATGUI_TTF_FONT "Draw text with SDL2_ttf (default font font/Ubuntu-R.ttf)" OFF)
+
 set(MATGUI_BACKEND_SOURCE src/backend/${MATGUI_BACKEND}/${MATGUI_BACKEND}.cpp)
 
 if (EMSCRIPTEN)
@@ -49,6 +52,17 @@ if (MATGUI_BACKEND STREQUAL "opengl")
     target_compile_definitions(MatGui PUBLIC MATGUI_BACKEND_OPENGL=1)
 else()
     target_compile_definitions(MatGui PUBLIC MATGUI_BACKEND_SDL=1)
+endif()
+
+if (MATGUI_TTF_FONT)
+    target_compile_definitions(MatGui PUBLIC USE_TTF_FONT=1)
+    if (EMSCRIPTEN)
+        target_compile_options(MatGui PUBLIC -sUSE_SDL_TTF=2)
+        target_link_options(MatGui PUBLIC -sUSE_SDL_TTF=2)
+    else()
+        find_package(SDL2_ttf REQUIRED)
+        target_link_libraries(MatGui SDL2_ttf::SDL2_ttf)
+    endif()
 endif()
 
 # MatGui uses image loading independently of its SDL wrapper.
