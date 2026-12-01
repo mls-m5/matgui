@@ -10,7 +10,8 @@ Matgui is a simple gui that aims to
 * Super easy to build and used (compared to gtk, qt, ect)
 * Easy to add opengl-graphics to program
 
-Matgui is for the moment based on SDL2 and opengl 3 or 2 (depending on platform)
+Matgui is for the moment based on SDL2 and opengl 3 or 2 (depending on platform),
+or on SDL2 alone with the SDL renderer backend (see Backends below)
 
 Design
 -------
@@ -153,6 +154,40 @@ int main(int argc, char *argv[]) {
     return 0;
 }
 ```
+
+Backends
+--------
+
+The drawing (draw.h, Texture, the fonts and the window's context) is done by a
+render backend, which is chosen when matgui is built:
+
+``` bash
+cmake -S . -B build -DMATGUI_BACKEND=opengl # default: OpenGL 3.2 / OpenGL ES 3 (WebGL 2)
+cmake -S . -B build -DMATGUI_BACKEND=sdl    # SDL_Renderer, does not use OpenGL
+```
+
+The code is in `src/backend/opengl/` and `src/backend/sdl/`; matgui.cpp includes
+the SDL backend when `MATGUI_BACKEND_SDL` is defined (CMake defines it, and
+`MATGUI_BACKEND_OPENGL` for the other backend, for the users of the library too).
+
+The SDL backend needs SDL 2.0.18 or newer (SDL_RenderGeometry) and works with
+Emscripten (`-sUSE_SDL=2`). Differences from the OpenGL backend:
+
+* Shapes are transformed by the location matrices (`const float *`) on the cpu;
+  perspective division is done, but there is no depth buffer: z is ignored and
+  `setDepthEnabled()` does nothing.
+* `ShaderProgram` and `common-gl.h` are OpenGL only (including common-gl.h is a
+  compile error), so programs with their own OpenGL drawing need the OpenGL
+  backend.
+* Texture ids (`Texture::texture()`, `drawTextureRect()`) are handles into the
+  backend's texture table, not OpenGL texture names. The table keeps the
+  pixels and makes an `SDL_Texture` for each window the texture is drawn in,
+  so textures and text work in several windows. `Texture::bind()` does nothing.
+* Lines wider than one pixel are drawn as triangles, without joins.
+* `--scale` is `SDL_RenderSetScale`. MSAA is not used.
+
+Text is drawn with the built in bitmap font. With `-DMATGUI_TTF_FONT=ON` text is
+drawn with SDL2_ttf instead (default font `font/Ubuntu-R.ttf`), with both backends.
 
 Buildflags
 --------
