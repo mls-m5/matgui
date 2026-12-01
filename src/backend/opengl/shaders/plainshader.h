@@ -84,6 +84,8 @@ static struct {
 
     GLuint vertexBuffer = 0;
     GLuint ellipseBuffer = 0;
+    // Lines wider than a pixel, drawn as triangles (filled for each draw)
+    GLuint wideLineBuffer = 0;
 
     void init() {
 
@@ -117,11 +119,15 @@ static struct {
                      ellipseVertices.data(),
                      GL_STATIC_DRAW);
 
+        glGenBuffers(1, &wideLineBuffer);
+
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
     // Create the vertex arrays of the current context
-    void createVertexArrays(GLuint &square, GLuint &ellipse) const {
+    void createVertexArrays(GLuint &square,
+                            GLuint &ellipse,
+                            GLuint &wideLines) const {
         glGenVertexArrays(1, &square);
         glBindVertexArray(square);
         glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
@@ -134,6 +140,12 @@ static struct {
         glVertexAttribPointer(pPertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
         glEnableVertexAttribArray(pPertices);
 
+        glGenVertexArrays(1, &wideLines);
+        glBindVertexArray(wideLines);
+        glBindBuffer(GL_ARRAY_BUFFER, wideLineBuffer);
+        glVertexAttribPointer(pPertices, 2, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(pPertices);
+
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
@@ -142,8 +154,10 @@ static struct {
         program.reset();
         glDeleteBuffers(1, &vertexBuffer);
         glDeleteBuffers(1, &ellipseBuffer);
+        glDeleteBuffers(1, &wideLineBuffer);
         vertexBuffer = 0;
         ellipseBuffer = 0;
+        wideLineBuffer = 0;
     }
 } squareProgram;
 

@@ -145,6 +145,29 @@ TEST_CASE("--scale draws in the whole window") {
     ASSERT_EQ(glGetError(), GL_NO_ERROR);
 }
 
+TEST_CASE("wide lines are drawn as triangles") {
+    auto window = std::make_unique<Window>("lines", 60, 50);
+    auto paint = Paint{};
+    paint.line.color(1, 1, 1);
+    paint.line.width(4);
+
+    begin(*window);
+    paint.drawRect(10, 10, 40, 20);
+    // Two pixels on each side of the left edge
+    ASSERT_EQ(readPixel(8, 20).r, 255);
+    ASSERT_EQ(readPixel(11, 20).r, 255);
+    ASSERT_EQ(readPixel(13, 20).r, 0);
+    ASSERT_EQ(readPixel(6, 20).r, 0);
+    ASSERT_EQ(readPixel(30, 20).r, 0); // Not filled
+
+    paint.drawLine(5, 42, 55, 42);
+    ASSERT_EQ(readPixel(30, 40).r, 255);
+    ASSERT_EQ(readPixel(30, 43).r, 255);
+    ASSERT_EQ(readPixel(30, 45).r, 0);
+    ASSERT_EQ(readPixel(30, 38).r, 0);
+    ASSERT_EQ(glGetError(), GL_NO_ERROR);
+}
+
 TEST_SUIT_END
 
 int main(int argc, char **argv) {

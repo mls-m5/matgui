@@ -37,6 +37,7 @@ struct ContextVertexArrays {
     GLuint square = 0;
     GLuint ellipse = 0;
     GLuint texture[2] = {};
+    GLuint wideLines = 0;
 };
 
 std::list<ContextVertexArrays> contextVertexArrays;
@@ -56,7 +57,8 @@ const ContextVertexArrays &vertexArrays() {
     }
     auto &arrays = contextVertexArrays.emplace_back();
     arrays.context = context;
-    squareProgram.createVertexArrays(arrays.square, arrays.ellipse);
+    squareProgram.createVertexArrays(
+        arrays.square, arrays.ellipse, arrays.wideLines);
     textureProgram.createVertexArrays(arrays.texture);
     lastVertexArrays = &arrays;
     return arrays;
@@ -107,6 +109,98 @@ void modelTransform(
     glUniformMatrix4fv(pointer, 1, GL_FALSE, transformMatrix);
 }
 
+// Draw lines wider than a pixel as triangles, a quad along each line:
+// glLineWidth only draws lines one pixel wide in WebGL, in forward
+// compatible core profiles and on macOS. The points are the shape's
+// vertices (x, y pairs), transformed by location as in the shaders.
+void drawWideLines(const float *location,
+                   const GLfloat *vertices,
+                   int count,
+                   bool closed,
+                   double width) {
+    auto w = screenWidth();
+    auto h = screenHeight();
+    if (count < 2 || w <= 0 || h <= 0) {
+        return;
+    }
+
+    struct Point {
+        double x, y;
+    };
+
+    // To units of the draw functions, where the width is measured
+    auto toUnits = [&](int i) {
+        auto x = vertices[i * 2];
+        auto y = vertices[i * 2 + 1];
+        auto clipX = location[0] * x + location[4] * y + location[12];
+        auto clipY = location[1] * x + location[5] * y + location[13];
+        auto clipW = location[3] * x + location[7] * y + location[15];
+        if (clipW == 0) {
+            clipW = 1;
+        }
+        return Point{(clipX / clipW + 1) / 2 * w, (clipY / clipW + 1) / 2 * h};
+    };
+
+    auto triangles = std::vector<GLfloat>{};
+    auto add = [&](double x, double y) {
+        triangles.push_back(static_cast<GLfloat>(x / w * 2 - 1));
+        triangles.push_back(static_cast<GLfloat>(y / h * 2 - 1));
+    };
+
+    // A loop of two points is the same line twice
+    auto segments = (closed && count > 2) ? count : count - 1;
+    for (int i = 0; i < segments; ++i) {
+        auto a = toUnits(i);
+        auto b = toUnits((i + 1) % count);
+        auto length = std::hypot(b.x - a.x, b.y - a.y);
+        if (length == 0) {
+            continue;
+        }
+        auto nx = -(b.y - a.y) / length * width / 2;
+        auto ny = (b.x - a.x) / length * width / 2;
+        add(a.x + nx, a.y + ny);
+        add(b.x + nx, b.y + ny);
+        add(b.x - nx, b.y - ny);
+        add(a.x + nx, a.y + ny);
+        add(b.x - nx, b.y - ny);
+        add(a.x - nx, a.y - ny);
+    }
+    if (triangles.empty()) {
+        return;
+    }
+
+    static const GLfloat identity[16] = {
+        1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+    glBindVertexArray(vertexArrays().wideLines);
+    glBindBuffer(GL_ARRAY_BUFFER, squareProgram.wideLineBuffer);
+    glBufferData(GL_ARRAY_BUFFER,
+                 sizeof(GLfloat) * triangles.size(),
+                 triangles.data(),
+                 GL_STREAM_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glUniformMatrix4fv(squareProgram.pMvpMatrix, 1, GL_FALSE, identity);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(triangles.size() / 2));
+}
+
+// Draw the outline of a shape with the square program in use. The shape's
+// vertex array is bound, and vertices are its first count points.
+void drawOutline(const float *location,
+                 const GLfloat *vertices,
+                 int count,
+                 GLenum mode,
+                 const LineStyle &line) {
+    glUniform4fv(squareProgram.pColor, 1, &line.r);
+    if (line.width() < 1.5f) {
+        // OpenGL rounds the width of (aliased) lines to whole pixels
+        glDrawArrays(mode, 0, count);
+    }
+    else {
+        drawWideLines(
+            location, vertices, count, mode == GL_LINE_LOOP, line.width());
+    }
+}
+
 } // namespace
 
 void drawRect(
@@ -121,10 +215,11 @@ void drawRect(
         glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
     }
     if (paint->line) {
-        glLineWidth(paint->line.width());
-        glUniform4fv(squareProgram.pColor, 1, &paint->line.r);
-        glDrawArrays(GL_LINE_LOOP, 0, 4);
-        glLineWidth(1);
+        drawOutline(transformMatrix,
+                    squareProgram.vertices,
+                    4,
+                    GL_LINE_LOOP,
+                    paint->line);
     }
 
     glBindVertexArray(0);
@@ -141,10 +236,8 @@ void drawRect(const float *location, const class Paint *paint) {
         glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
     }
     if (paint->line) {
-        glLineWidth(paint->line.width());
-        glUniform4fv(squareProgram.pColor, 1, &paint->line.r);
-        glDrawArrays(GL_LINE_LOOP, 0, 4);
-        glLineWidth(1);
+        drawOutline(
+            location, squareProgram.vertices, 4, GL_LINE_LOOP, paint->line);
     }
 
     glBindVertexArray(0);
@@ -168,10 +261,8 @@ void drawTriangle(const float *location, const class Paint *paint) {
         glDrawArrays(GL_TRIANGLE_FAN, 0, 3);
     }
     if (paint->line) {
-        glLineWidth(paint->line.width());
-        glUniform4fv(squareProgram.pColor, 1, &paint->line.r);
-        glDrawArrays(GL_LINE_LOOP, 0, 3);
-        glLineWidth(1);
+        drawOutline(
+            location, squareProgram.vertices, 3, GL_LINE_LOOP, paint->line);
     }
 
     glBindVertexArray(0);
@@ -225,9 +316,11 @@ void drawEllipse(
             GL_TRIANGLE_FAN, 0, squareProgram.ellipseVertices.size() / 2);
     }
     if (paint->line) {
-        glLineWidth(paint->line.width());
-        glUniform4fv(squareProgram.pColor, 1, &paint->line.r);
-        glDrawArrays(GL_LINE_LOOP, 0, squareProgram.ellipseVertices.size() / 2);
+        drawOutline(transformMatrix,
+                    squareProgram.ellipseVertices.data(),
+                    squareProgram.ellipseVertices.size() / 2,
+                    GL_LINE_LOOP,
+                    paint->line);
     }
 
     glBindVertexArray(0);
@@ -246,9 +339,11 @@ void drawEllipse(const float *location, const class Paint *paint) {
             GL_TRIANGLE_FAN, 0, squareProgram.ellipseVertices.size() / 2);
     }
     if (paint->line) {
-        glLineWidth(paint->line.width());
-        glUniform4fv(squareProgram.pColor, 1, &paint->line.r);
-        glDrawArrays(GL_LINE_LOOP, 0, squareProgram.ellipseVertices.size() / 2);
+        drawOutline(location,
+                    squareProgram.ellipseVertices.data(),
+                    squareProgram.ellipseVertices.size() / 2,
+                    GL_LINE_LOOP,
+                    paint->line);
     }
 
     glBindVertexArray(0);
@@ -263,10 +358,11 @@ void drawLine(T *location, const Paint *paint) {
         squareProgram.pMvpMatrix, 1, GL_FALSE, (float *)location);
 
     if (paint->line) {
-        glLineWidth(paint->line.width());
-        glUniform4fv(squareProgram.pColor, 1, &paint->line.r);
-        glDrawArrays(GL_LINE_LOOP, 0, 2);
-        glLineWidth(1);
+        drawOutline(reinterpret_cast<const float *>(location),
+                    squareProgram.vertices,
+                    2,
+                    GL_LINE_LOOP,
+                    paint->line);
     }
 
     glBindVertexArray(0);
@@ -353,6 +449,7 @@ void releaseDrawContext(bool lastContext) {
         if (it->context == context) {
             glDeleteVertexArrays(1, &it->square);
             glDeleteVertexArrays(1, &it->ellipse);
+            glDeleteVertexArrays(1, &it->wideLines);
             glDeleteVertexArrays(2, it->texture);
             contextVertexArrays.erase(it);
             break;
