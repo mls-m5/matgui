@@ -9,7 +9,12 @@
 
 #include "../lib/sdlpp/include/sdlpp/window.hpp"
 #include "matgui/window.h"
-#include "windowbackend.h" // From src/backend/<backend>/
+// The render backend's part of the window (see matgui.cpp)
+#ifdef MATGUI_BACKEND_SDL
+#include "backend/sdl/windowbackend.h"
+#else
+#include "backend/opengl/windowbackend.h"
+#endif
 
 namespace matgui {
 

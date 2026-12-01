@@ -9,7 +9,7 @@
  * for each renderer (window) the texture is drawn in.
  */
 
-#include "renderbackend.h"
+#include "../../renderbackend.h"
 #include "sdlrender.h"
 #include <vector>
 

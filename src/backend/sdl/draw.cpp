@@ -11,7 +11,7 @@
 
 #include "matgui/draw.h"
 
-#include "drawmatrix.h"
+#include "../../drawmatrix.h"
 #include "matgui/matgui-constants.h"
 #include "matgui/paint.h"
 #include "sdlgeometry.h"

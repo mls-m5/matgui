@@ -12,7 +12,7 @@
 #include <memory>
 #include <vector>
 
-#include "drawmatrix.h"
+#include "../../drawmatrix.h"
 #include "matgui/shaderprogram.h"
 
 #define debug_check_true(cond, text)                                           \

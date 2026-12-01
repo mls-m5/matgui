@@ -16,14 +16,12 @@ endif()
 # Text is drawn with the built in bitmap font unless this is set
 option(MATGUI_TTF_FONT "Draw text with SDL2_ttf (default font font/Ubuntu-R.ttf)" OFF)
 
-set(MATGUI_BACKEND_SOURCE src/backend/${MATGUI_BACKEND}/${MATGUI_BACKEND}.cpp)
-
 if (EMSCRIPTEN)
     # Newer Emscripten builds real shared libraries (side modules), which a
     # normal program cannot link to.
-    add_library(MatGui STATIC matgui.cpp ${MATGUI_BACKEND_SOURCE})
+    add_library(MatGui STATIC matgui.cpp)
 else()
-    add_library(MatGui SHARED matgui.cpp ${MATGUI_BACKEND_SOURCE})
+    add_library(MatGui SHARED matgui.cpp)
 endif()
 
 add_subdirectory(lib/sdlpp)
@@ -39,7 +37,6 @@ target_include_directories(
        SDL2_image
     PRIVATE
        src
-       src/backend/${MATGUI_BACKEND}
     )
 
 target_link_libraries(

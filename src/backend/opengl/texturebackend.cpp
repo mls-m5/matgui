@@ -4,8 +4,8 @@
  * Textures for the OpenGL backend: texture ids are OpenGL texture names
  */
 
+#include "../../renderbackend.h"
 #include "matgui/common-gl.h"
-#include "renderbackend.h"
 
 namespace matgui {
 
