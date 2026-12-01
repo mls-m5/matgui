@@ -62,10 +62,16 @@ BitmapFontData getFontDataVector(string text) {
                 }
             }
             // Todo: This will probably crash on 3 char utf letters
-            letterData = &multiCharacterFontBitmap[letter];
+            // find() and not [], which would store every unknown sequence
+            if (auto f = multiCharacterFontBitmap.find(letter);
+                f != multiCharacterFontBitmap.end()) {
+                letterData = &f->second;
+            }
         }
         else {
-            letterData = &fontBitmap[c];
+            if (auto f = fontBitmap.find(c); f != fontBitmap.end()) {
+                letterData = &f->second;
+            }
         }
 
         if (letterData) {
