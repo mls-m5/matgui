@@ -67,7 +67,9 @@ std::string loadFile(std::filesystem::path path) {
         throw std::runtime_error("Could not open file.");
     }
 
-    file.read(&content[0], size);
+    file.read(content.data(), static_cast<std::streamsize>(size));
+    // The file may have become shorter since its size was read
+    content.resize(static_cast<size_t>(file.gcount()));
     return content;
 }
 
