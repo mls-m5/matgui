@@ -129,6 +129,7 @@ public:
 
     // Put a call on the queue
     void emit(_argument arg) {
+        LockGuard guard(_mutex); // emit may be called from other threads
         if (!this->empty()) { // Dont bother to broadcast if no object listens
             if (_onlySaveLast) { // Use this with objects emitting very many
                                  // signals
@@ -154,11 +155,16 @@ public:
 
     // Call all connected functions
     void flush() override {
-        while (!_queue.empty()) {
+        while (true) {
             // removes element from que so that a new element can be added
             // directly in case it is a sigle element list
+            std::unique_lock<std::mutex> lock(_mutex);
+            if (_queue.empty()) {
+                return;
+            }
             auto arg = _queue.front();
             _queue.pop();
+            lock.unlock();
             matsig_flush_loop(it->call(arg.data), return;);
         }
     }
@@ -251,6 +257,7 @@ public:
     void clearQueue() {
         // A efficient way to clear lists according to the internet
         std::queue<ArgumentClass<_argument>> emptyQueue;
+        LockGuard guard(_mutex);
         std::swap(_queue, emptyQueue);
     }
 
@@ -281,6 +288,7 @@ public:
 
     // Put a call on the queue
     void emit() {
+        LockGuard guard(_mutex); // emit may be called from other threads
         if (!this->empty()) { // Dont bother to broadcast if no object listens
             if (_onlySaveLast) { // Use this with objects emitting very many
                                  // signals
@@ -305,10 +313,15 @@ public:
 
     // Call all connected functions
     void flush() override {
-        while (!_queue.empty()) {
+        while (true) {
             // removes element from que so that a new element can be added
             // directly in case it is a sigle element list
+            std::unique_lock<std::mutex> lock(_mutex);
+            if (_queue.empty()) {
+                return;
+            }
             _queue.pop();
+            lock.unlock();
             matsig_flush_loop(it->call(), return;);
         }
     }
@@ -385,6 +398,7 @@ public:
     void clearQueue() {
         // A efficient way to clear lists according to the internet
         std::queue<_argument> emptyQueue;
+        LockGuard guard(_mutex);
         std::swap(_queue, emptyQueue);
     }
 

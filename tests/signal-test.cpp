@@ -9,6 +9,8 @@
 
 #include "matgui/matsig.h"
 #include "mls-unit-test/unittest.h"
+#include <thread>
+#include <vector>
 
 using namespace MatSig;
 
@@ -329,6 +331,32 @@ TEST_CASE("delete later signals inside flush") {
     flushSignals();
 
     ASSERT_EQ(count, 1);
+}
+
+TEST_CASE("emit from other threads") {
+    Signal<int> signal;
+    int count = 0;
+    signal.connect([&](int) { ++count; });
+
+    constexpr int threadCount = 4;
+    constexpr int emitCount = 10000;
+    std::vector<std::thread> threads;
+    for (int i = 0; i < threadCount; ++i) {
+        threads.emplace_back([&signal] {
+            for (int j = 0; j < emitCount; ++j) {
+                signal.emit(j);
+            }
+        });
+    }
+    while (count < threadCount * emitCount) {
+        flushSignals();
+    }
+    for (auto &thread : threads) {
+        thread.join();
+    }
+    flushSignals();
+
+    ASSERT_EQ(count, threadCount * emitCount);
 }
 
 TEST_SUIT_END
