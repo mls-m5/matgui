@@ -199,6 +199,8 @@ void ShaderProgram::link() {
 void ShaderProgram::unlink() {
     if (_program) {
         glDeleteProgram(_program);
+        _program = 0; // So that link() creates a new one and it is not
+                      // deleted twice (the name may belong to another program)
     }
 }
 
