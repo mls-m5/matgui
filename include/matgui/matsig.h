@@ -75,18 +75,21 @@ struct StdFunctionConnection {
 
     // Checks if the connection is still valid
     operator bool() {
-        return function ? true : false;
+        return connected && function;
     }
 
-    // Make the function ponter invalid
+    // Make the connection invalid
+    // The function is kept until the connection is erased, since it may be
+    // the function that is running (when a callback disconnects itself)
     void clear() {
-        function = 0;
+        connected = false;
     }
 
     // Pointer to function to be called
     std::function<_functionType> function;
     // The pointer is never used, only used for comparison
     void *reference;
+    bool connected = true;
 };
 
 // The loop used to flush signals
